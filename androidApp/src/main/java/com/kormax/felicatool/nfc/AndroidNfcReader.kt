@@ -2,7 +2,6 @@ package com.kormax.felicatool.nfc
 
 import android.nfc.NfcAdapter
 import android.nfc.Tag
-import android.nfc.TagLostException
 import android.nfc.tech.NfcF
 import android.os.Bundle
 import android.util.Log
@@ -13,9 +12,11 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.kormax.felicatool.felica.AndroidFeliCaTarget
 import com.kormax.felicatool.felica.FeliCaTarget
+import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -136,10 +137,30 @@ class AndroidNfcReader(private val activity: ComponentActivity) :
 
         return synchronized(lock) {
             check(activeSession == null) { "An NFC reader session is already active" }
+            val wasTagPresent = currentTag != null
             resetReaderModeLocked(SCAN_TAG_PRESENCE_CHECK_DELAY_MILLIS)
-            val session = AndroidNfcReaderSession(activity, nfcAdapter, ::onSessionClosed)
+            val session =
+                AndroidNfcReaderSession(
+                    activity,
+                    nfcAdapter,
+                    wasTagPresent,
+                    ::restartReaderMode,
+                    ::onSessionClosed,
+                )
             activeSession = session
             session
+        }
+    }
+
+    private fun restartReaderMode(isStillNeeded: () -> Boolean) {
+        activity.runOnUiThread {
+            synchronized(lock) {
+                if (!isStillNeeded()) return@runOnUiThread
+                if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    Log.i(TAG, "Restarting reader mode to rediscover the NFC tag")
+                    resetReaderModeLocked(SCAN_TAG_PRESENCE_CHECK_DELAY_MILLIS)
+                }
+            }
         }
     }
 
@@ -195,8 +216,10 @@ class AndroidNfcReader(private val activity: ComponentActivity) :
 
 private const val TAG = "AndroidNfcReader"
 private const val IDLE_TAG_PRESENCE_CHECK_DELAY_MILLIS = 300
-private const val SCAN_TAG_PRESENCE_CHECK_DELAY_MILLIS = 30000
+private const val SCAN_TAG_PRESENCE_CHECK_DELAY_MILLIS = Int.MAX_VALUE
 private const val PAUSED_TAG_DEBOUNCE_MILLIS = 10000
+private val REDISCOVERY_RESTART_DELAY = 600.milliseconds
+private const val MAX_REDISCOVERY_RESTARTS = 2
 
 // Finish cleanup of one tag handle before connecting the next one.
 private val tagConnectionDispatcher = Dispatchers.IO.limitedParallelism(1)
@@ -204,6 +227,8 @@ private val tagConnectionDispatcher = Dispatchers.IO.limitedParallelism(1)
 private class AndroidNfcReaderSession(
     private val activity: ComponentActivity,
     private val adapter: NfcAdapter,
+    private var hasDiscoveredTag: Boolean,
+    private val restartReaderMode: (isStillNeeded: () -> Boolean) -> Unit,
     private val onClosed: (AndroidNfcReaderSession) -> Unit,
 ) : NfcReaderSession {
     private val lock = Any()
@@ -238,10 +263,8 @@ private class AndroidNfcReaderSession(
                     check(pendingDiscovery == null) {
                         "A tag discovery request is already active for this reader session"
                     }
-                    val tag = pendingTag
-                    pendingTag = null
-                    if (tag == null) pendingDiscovery = continuation
-                    else connectTagLocked(tag, continuation)
+                    awaitTagLocked(continuation)
+                    if (hasDiscoveredTag) scheduleRestarts(continuation)
                 }
 
                 continuation.invokeOnCancellation {
@@ -259,6 +282,21 @@ private class AndroidNfcReaderSession(
         }
     }
 
+    private fun awaitTagLocked(discovery: CancellableContinuation<FeliCaTarget>) {
+        val tag = pendingTag
+        pendingTag = null
+        if (tag == null) pendingDiscovery = discovery else connectTagLocked(tag, discovery)
+    }
+
+    private fun scheduleRestarts(discovery: CancellableContinuation<FeliCaTarget>) {
+        scope.launch {
+            repeat(MAX_REDISCOVERY_RESTARTS) { restart ->
+                delay(REDISCOVERY_RESTART_DELAY * (restart + 1))
+                restartReaderMode { synchronized(lock) { pendingDiscovery === discovery } }
+            }
+        }
+    }
+
     override fun close() {
         closeWithException(CancellationException("NFC reader session closed"))
     }
@@ -272,6 +310,7 @@ private class AndroidNfcReaderSession(
                 return
             }
 
+            hasDiscoveredTag = true
             replacedTarget = currentTarget
             currentTarget = null
             currentNfcF = null
@@ -351,25 +390,23 @@ private class AndroidNfcReaderSession(
                     if (ownsTarget) runCatching { nfcF.close() }
                 }
             } catch (e: Exception) {
-                val failure =
-                    synchronized(lock) {
-                        val cause =
-                            when {
-                                currentNfcF !== nfcF || e is TagLostException ->
-                                    NfcTargetUnavailableException(
-                                        "NFC target was lost during discovery",
-                                        e,
-                                    )
-                                else -> e
-                            }
-                        if (currentNfcF === nfcF) {
-                            currentNfcF = null
-                            currentTarget = null
-                        }
-                        closeCause ?: cause
-                    }
                 runCatching { nfcF.close() }
-                if (discovery.isActive) discovery.resumeWithException(failure)
+                synchronized(lock) {
+                    val isTagLost =
+                        currentNfcF !== nfcF || e is IOException || e is SecurityException
+                    if (currentNfcF === nfcF) {
+                        currentNfcF = null
+                        currentTarget = null
+                    }
+                    if (discovery.isActive) {
+                        if (closeCause == null && isTagLost) {
+                            Log.i(TAG, "Tag lost during discovery, waiting for rediscovery", e)
+                            awaitTagLocked(discovery)
+                        } else {
+                            discovery.resumeWithException(closeCause ?: e)
+                        }
+                    }
+                }
             }
         }
         discoveryJob.invokeOnCompletion { cause ->

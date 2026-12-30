@@ -38,13 +38,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val PRESENCE_CHECK_ATTEMPTS = 5
 private const val PRESENCE_CHECK_RETRY_DELAY_STEP_MS = 50L
-private const val PRESENCE_CHECK_REDISCOVERY_TIMEOUT_MILLIS = 600
-private const val FIELD_RESET_REDISCOVERY_TIMEOUT_MILLIS = 600
+private val REDISCOVERY_TIMEOUT: Duration = 2.5.seconds
 
 private const val REDUCED_COMMAND_EXECUTION_ATTEMPTS = 2
 internal const val STANDARD_COMMAND_EXECUTION_ATTEMPTS = 3
 private const val SUPPORTED_COMMAND_EXECUTION_ATTEMPTS = 5
 internal val COMMAND_EXECUTION_RETRY_DELAY: Duration = 5.milliseconds
+private val LINK_RECOVERY_BUDGET: Duration = 3.5.seconds
 private val AUTHENTICATION_SESSION_CLOSE_TIMEOUT: Duration = 3.seconds
 internal val SYSTEM_CODE_WILDCARD: ByteArray = byteArrayOf(0xFF.toByte(), 0xFF.toByte())
 
@@ -267,7 +267,7 @@ internal constructor(
     fun contextSnapshot(): CardScanContext =
         context.copy(communicationLog = communicationLog.toList())
 
-    private fun commandExecutionAttempts(command: FelicaCommand<*>): Int {
+    private fun isSupported(command: FelicaCommand<*>): Boolean {
         val commands = scanContext.commands
         val capability =
             when (command) {
@@ -298,10 +298,11 @@ internal constructor(
                 is InternalAuthenticateAndReadCommand -> commands.internalAuthenticateAndRead
                 else -> null
             }
-        return if (capability?.supported == CommandSupport.SUPPORTED)
-            SUPPORTED_COMMAND_EXECUTION_ATTEMPTS
-        else STANDARD_COMMAND_EXECUTION_ATTEMPTS
+        return capability?.supported == CommandSupport.SUPPORTED
     }
+
+    private fun requiresAuthenticatedSession(command: FelicaCommand<*>): Boolean =
+        command is Authentication2Des.Command || command is EncryptedCommand<*>
 
     fun supportCheckAttempts(command: String, property: String = "supported"): Int {
         if (!settings.enableIcCodeScanHeuristics) return STANDARD_COMMAND_EXECUTION_ATTEMPTS
@@ -416,19 +417,22 @@ internal constructor(
         var lastCommandLabel = "FeliCa command"
         var commandWasSent = false
 
+        val startedAt = TimeSource.Monotonic.markNow()
         var maxAttempts = attempts ?: STANDARD_COMMAND_EXECUTION_ATTEMPTS
+        var canExceedAttempts = false
+        var canResend = true
+        var isLinkDropped = false
         var attempt = 0
-        while (attempt < maxAttempts) {
-            attempt++
+        while (true) {
             var attemptCommandLabel = "system activation"
             var attemptCommandWasSent = false
             var attemptCommandIdm: ByteArray? = null
             var response: T? = null
             var failure: Exception? = null
 
+            if (!activeTarget.isAvailable) isLinkDropped = true
+            ensureActiveTargetAvailable()
             try {
-                ensureActiveTargetAvailable()
-
                 if (selectedSystemCode != null && shouldSelectSystemCode(selectedSystemCode)) {
                     selectSystemCode(selectedSystemCode)
                 }
@@ -437,10 +441,17 @@ internal constructor(
                     CommandExecutionScope(
                         idm = resolveCurrentIdm(selectedSystemCode),
                         systemCode = selectedSystemCode?.copyOf(),
-                        attempt = attempt,
+                        attempt = attempt + 1,
                     )
                 val command = scope.createCommand()
-                if (attempts == null) maxAttempts = commandExecutionAttempts(command)
+                if (attempts == null && isSupported(command)) {
+                    maxAttempts = SUPPORTED_COMMAND_EXECUTION_ATTEMPTS
+                    canExceedAttempts = true
+                }
+                canResend = !requiresAuthenticatedSession(command)
+                if (!canResend && currentMode == Mode.Mode0) {
+                    throw NfcTargetUnavailableException("Authenticated session was lost")
+                }
                 lastCommandLabel = command.messageName
                 attemptCommandLabel = lastCommandLabel
                 attemptCommandIdm = (command as? FelicaCommandWithIdm<*>)?.idm?.copyOf()
@@ -454,7 +465,7 @@ internal constructor(
                 throw e
             } catch (e: NfcTargetUnavailableException) {
                 attemptCommandWasSent = false
-                throw e
+                failure = e
             } catch (e: Exception) {
                 failure = e
             } finally {
@@ -474,14 +485,25 @@ internal constructor(
                 failure ?: RuntimeException("$attemptCommandLabel failed without an exception")
             if (
                 attemptFailure !is TransceiveTimeoutException &&
-                    attemptFailure !is TransceiveErrorException
+                    attemptFailure !is TransceiveErrorException &&
+                    attemptFailure !is NfcTargetUnavailableException
             ) {
                 throw attemptFailure
             }
 
             lastException = attemptFailure
-            if (attempt >= maxAttempts) {
+            if (attemptFailure is NfcTargetUnavailableException) isLinkDropped = true else attempt++
+            val canRetry =
+                when {
+                    !isLinkDropped -> attempt < maxAttempts
+                    !canResend || startedAt.elapsedNow() >= LINK_RECOVERY_BUDGET -> false
+                    else -> canExceedAttempts || attempt < maxAttempts
+                }
+            if (!canRetry) {
                 break
+            }
+            if (attemptFailure is NfcTargetUnavailableException) {
+                continue
             }
 
             val delayScope =
@@ -502,7 +524,7 @@ internal constructor(
 
         val cause =
             lastException ?: RuntimeException("$lastCommandLabel failed without an exception")
-        if (withPresenceChecking) {
+        if (withPresenceChecking && cause !is NfcTargetUnavailableException) {
             if (!withResetToMode0 || !commandWasSent) {
                 confirmCardPresence(withSelectedSystemCode = selectedSystemCode)
             }
@@ -572,11 +594,8 @@ internal constructor(
             return
         }
 
-        activeTarget =
-            dropAndRediscover(
-                target = activeTarget,
-                timeout = PRESENCE_CHECK_REDISCOVERY_TIMEOUT_MILLIS.milliseconds,
-            )
+        activeTarget = dropAndRediscover(activeTarget)
+        resetCurrentMode()
         ScanLog.w("CardScanService", "Card rediscovered")
     }
 
@@ -648,7 +667,8 @@ internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NfcTargetUnavailableException) {
-                throw e
+                ensureActiveTargetAvailable()
+                return
             } catch (e: Exception) {
                 ScanLog.w("CardScanService", "Reset Mode command failed; falling back", e)
             }
@@ -674,7 +694,8 @@ internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NfcTargetUnavailableException) {
-                throw e
+                ensureActiveTargetAvailable()
+                return
             } catch (e: Exception) {
                 ScanLog.w(
                     "CardScanService",
@@ -684,11 +705,7 @@ internal constructor(
             }
         }
 
-        activeTarget =
-            dropAndRediscover(
-                target = activeTarget,
-                timeout = FIELD_RESET_REDISCOVERY_TIMEOUT_MILLIS.milliseconds,
-            )
+        activeTarget = dropAndRediscover(activeTarget)
         resetCurrentMode()
     }
 
@@ -700,9 +717,8 @@ internal constructor(
 
         var attempt = 1
         while (attempt <= maxAttempts) {
+            ensureActiveTargetAvailable()
             try {
-                ensureActiveTargetAvailable()
-
                 if (
                     scanContext.commands.requestResponse.supported == CommandSupport.SUPPORTED &&
                         // On devices with ST chips, IC 24 seems to struggle with request response
@@ -730,7 +746,8 @@ internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NfcTargetUnavailableException) {
-                throw e
+                ensureActiveTargetAvailable()
+                return
             } catch (e: Exception) {
                 lastException = e
                 ScanLog.w(
@@ -867,15 +884,12 @@ internal constructor(
     }
 }
 
-private suspend fun dropAndRediscover(
-    target: FeliCaTarget,
-    timeout: Duration,
-): FeliCaTarget {
+private suspend fun dropAndRediscover(target: FeliCaTarget): FeliCaTarget {
     val initialIdm = target.initialIdm.copyOf()
     val rediscoveredTarget =
         try {
             target.drop()
-            target.readerSession.discoverFeliCaTarget(timeout = timeout)
+            target.readerSession.discoverFeliCaTarget(timeout = REDISCOVERY_TIMEOUT)
         } catch (e: TimeoutCancellationException) {
             throw NfcTargetUnavailableException("card was not rediscovered", e)
         } catch (e: CancellationException) {

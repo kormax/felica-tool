@@ -9,6 +9,8 @@ import com.kormax.felicatool.nfc.NfcTargetUnavailableException
 import com.kormax.felicatool.nfc.TransceiveErrorException
 import com.kormax.felicatool.nfc.TransceiveTimeoutException
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 /** Android implementation of FeliCaTarget using NfcF technology */
 class AndroidFeliCaTarget(
@@ -30,6 +32,7 @@ class AndroidFeliCaTarget(
 
     companion object {
         private const val TAG = "AndroidFeliCaTarget"
+        private val INACTIVE_TAG_FAILURE_LIMIT = 5.milliseconds
 
         /**
          * Creates an AndroidFeliCaTarget from an NfcF instance and tag ID. Android discovery
@@ -111,6 +114,7 @@ class AndroidFeliCaTarget(
             currentNfcF.timeout = timeoutMs
         }
 
+        val startedAt = TimeSource.Monotonic.markNow()
         try {
             val responseBytes = currentNfcF.transceive(data)
             ensureReaderSessionAvailable()
@@ -118,6 +122,7 @@ class AndroidFeliCaTarget(
             Log.d(TAG, "Received response: ${responseBytes.toHexString()}")
             return responseBytes
         } catch (e: Exception) {
+            val elapsed = startedAt.elapsedNow()
             if (e is NfcTargetUnavailableException) {
                 throw e
             }
@@ -130,12 +135,14 @@ class AndroidFeliCaTarget(
                 when {
                     staleTagException ->
                         NfcTargetUnavailableException("NFC target handle is out of date", e)
+                    e is AndroidTagLostException && elapsed < INACTIVE_TAG_FAILURE_LIMIT ->
+                        NfcTargetUnavailableException("NFC target link was dropped", e)
                     e is AndroidTagLostException -> TransceiveTimeoutException(cause = e)
                     else -> TransceiveErrorException(cause = e)
                 }
-            if (staleTagException && mappedException is NfcTargetUnavailableException) {
+            if (mappedException is NfcTargetUnavailableException) {
                 markUnavailable(mappedException)
-                Log.i(TAG, "Marking NFC tag unavailable after stale tag transceive failure")
+                Log.i(TAG, "Marking NFC tag unavailable: ${mappedException.message}")
             }
             Log.e(TAG, "Transceive failed", mappedException)
             throw mappedException
