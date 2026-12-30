@@ -236,7 +236,7 @@ object CardTypeInferrer {
                 context.nodes
                     .asSequence()
                     .filter { !it.isStructural() }
-                    .filter { it !in context.registryPopulatedNodes || it.isPresent(context) }
+                    .filter { it !in context.registryPopulatedNodes || context.hasDataFor(it) }
                     .mapNotNull { it.toNodeKey(system, context) }
                     .toList()
             }
@@ -249,7 +249,7 @@ object CardTypeInferrer {
                 context.nodes
                     .asSequence()
                     .filter { it !is System }
-                    .filter { it !in context.registryPopulatedNodes || it.isPresent(context) }
+                    .filter { it !in context.registryPopulatedNodes || context.hasDataFor(it) }
                     .mapNotNull { it.toFilesystemNodeId(system, context) }
                     .toList()
             }
@@ -300,17 +300,6 @@ object CardTypeInferrer {
             .minWithOrNull(areaContainmentComparator)
             ?.fullCode
             ?.hex()
-
-    private fun Node.isPresent(context: SystemScanContext): Boolean =
-        context.nodeKeyVersions.containsKey(this) ||
-            context.nodeAesKeyVersions.containsKey(this) ||
-            context.nodeDesKeyVersions.containsKey(this) ||
-            context.nodeBlockCounts.containsKey(this) ||
-            context.nodeAssignedBlockCounts.containsKey(this) ||
-            context.nodeFreeBlockCounts.containsKey(this) ||
-            context.serviceBlockData.containsKey(this) ||
-            context.nodeValueLimitedPurseProperties.containsKey(this) ||
-            context.nodeMacCommunicationProperties.containsKey(this)
 
     private fun Node.isStructural(): Boolean = this is System || (this is Area && isRoot)
 

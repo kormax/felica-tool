@@ -171,7 +171,6 @@ internal object GetNodePropertyStep :
         }
 
         val results = mutableListOf<String>()
-        val updatedSystemContexts = mutableListOf<SystemScanContext>()
         var totalProperties = 0
         var totalEnabledProperties = 0
 
@@ -187,7 +186,6 @@ internal object GetNodePropertyStep :
                 results.add(
                     "System Context ${contextIndex + 1} ($systemCodeHex): No nodes discovered",
                 )
-                updatedSystemContexts.add(systemContext)
                 continue
             }
 
@@ -195,6 +193,7 @@ internal object GetNodePropertyStep :
             for (request in propertyRequests) {
                 val propertyResult =
                     loadNodeProperty(
+                        contextIndex = contextIndex,
                         systemContext = systemContext,
                         nodes = discoveredNodes,
                         request = request,
@@ -205,13 +204,6 @@ internal object GetNodePropertyStep :
                 totalEnabledProperties += propertyResult.enabledProperties
                 contextLines += propertyResult.lines
             }
-
-            updatedSystemContexts.add(
-                systemContext.copy(
-                    nodeValueLimitedPurseProperties = valueLimitedPurseProperties,
-                    nodeMacCommunicationProperties = macCommunicationProperties,
-                ),
-            )
 
             results.add(
                 buildString {
@@ -224,8 +216,6 @@ internal object GetNodePropertyStep :
                 },
             )
         }
-
-        scanContext = scanContext.copy(systemScanContexts = updatedSystemContexts)
 
         val collapsedResult =
             "Node properties: $totalEnabledProperties enabled / $totalProperties returned for ${allDiscoveredNodes.size} node(s)"
@@ -247,6 +237,7 @@ internal object GetNodePropertyStep :
     }
 
     private suspend fun ScanSession.loadNodeProperty(
+        contextIndex: Int,
         systemContext: SystemScanContext,
         nodes: List<Node>,
         request: NodePropertyRequest,
@@ -294,6 +285,13 @@ internal object GetNodePropertyStep :
                         macCommunicationProperties[node] = property
                     }
                 }
+            }
+
+            updateSystemContext(contextIndex) {
+                it.copy(
+                    nodeValueLimitedPurseProperties = valueLimitedPurseProperties.toMap(),
+                    nodeMacCommunicationProperties = macCommunicationProperties.toMap(),
+                )
             }
         }
 

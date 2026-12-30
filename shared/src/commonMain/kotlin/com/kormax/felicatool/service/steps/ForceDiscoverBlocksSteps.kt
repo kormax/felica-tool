@@ -1,6 +1,7 @@
 package com.kormax.felicatool.service.steps
 
 import com.kormax.felicatool.felica.*
+import com.kormax.felicatool.nfc.NfcTargetUnavailableException
 import com.kormax.felicatool.service.*
 import com.kormax.felicatool.ui.ScanStepIcon
 import kotlinx.coroutines.CancellationException
@@ -17,7 +18,6 @@ internal object ForceDiscoverBlocksStep :
 
     override suspend fun ScanSession.perform(): StepOutput {
         val contextResults = mutableListOf<String>()
-        val updatedSystemContexts = mutableListOf<SystemScanContext>()
         var totalNewBlocksFound = 0
         var totalServicesProcessed = 0
         var totalBlocksScanned = 0
@@ -43,12 +43,11 @@ internal object ForceDiscoverBlocksStep :
                 contextResults.add(
                     "System Context ${contextIndex + 1} ($systemCodeHex): No readable services found",
                 )
-                updatedSystemContexts.add(systemContext)
                 continue
             }
 
             // Get existing block data for this system context
-            val existingBlockData = systemContext.serviceBlockData.toMutableMap()
+            val existingBlockData = systemContext.serviceBlockData
             val newBlocksFoundInContext = mutableMapOf<Service, MutableMap<Int, ByteArray>>()
 
             for (service in servicesWithoutAuth) {
@@ -96,6 +95,10 @@ internal object ForceDiscoverBlocksStep :
                             val readBlockData = response.blockData.first()
                             if (!existingBlocks.contains(currentBlock)) {
                                 newBlocks[currentBlock] = readBlockData
+                                addBlockData(
+                                    contextIndex,
+                                    mapOf(service to mapOf(currentBlock to readBlockData)),
+                                )
                                 totalNewBlocksFound++
                             }
                             consecutiveFailures = 0
@@ -103,6 +106,8 @@ internal object ForceDiscoverBlocksStep :
                             consecutiveFailures++
                         }
                     } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: NfcTargetUnavailableException) {
                         throw e
                     } catch (e: Exception) {
                         consecutiveFailures++
@@ -115,17 +120,6 @@ internal object ForceDiscoverBlocksStep :
                     newBlocksFoundInContext[service] = newBlocks
                 }
             }
-
-            // Merge new blocks with existing block data
-            val mergedBlockData = existingBlockData.toMutableMap()
-            for ((service, newBlocks) in newBlocksFoundInContext) {
-                val existing = mergedBlockData[service]?.toMutableMap() ?: mutableMapOf()
-                existing.putAll(newBlocks)
-                mergedBlockData[service] = existing
-            }
-
-            val updatedSystemContext = systemContext.copy(serviceBlockData = mergedBlockData)
-            updatedSystemContexts.add(updatedSystemContext)
 
             // Build context results
             val contextNewBlocks = newBlocksFoundInContext.values.sumOf { it.size }
@@ -151,9 +145,6 @@ internal object ForceDiscoverBlocksStep :
             }
             contextResults.add(contextResult)
         }
-
-        // Update scan context
-        scanContext = scanContext.copy(systemScanContexts = updatedSystemContexts)
 
         val collapsedResult =
             "Discovered $totalNewBlocksFound new blocks from $totalServicesProcessed services"

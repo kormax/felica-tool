@@ -18,6 +18,7 @@ import com.kormax.felicatool.service.SessionOfferBoundTransport
 import com.kormax.felicatool.service.StepOutput
 import com.kormax.felicatool.service.StepPreconditionNotMet
 import com.kormax.felicatool.service.StepSkipped
+import com.kormax.felicatool.service.addBlockData
 import com.kormax.felicatool.service.authenticationRequiredServices
 import com.kormax.felicatool.service.blockReadHints
 import com.kormax.felicatool.service.loggedChannel
@@ -75,7 +76,7 @@ internal object ReadBlocksWithEncryptionDesStep :
             }
 
             val remaining = targets.keys.toMutableSet()
-            val collected = mutableMapOf<Service, Map<Int, ByteArray>>()
+            val readServices = mutableSetOf<Service>()
             val reached = mutableSetOf<String>()
             var blocksRead = 0
 
@@ -87,20 +88,24 @@ internal object ReadBlocksWithEncryptionDesStep :
                 val covered = coverable.sortedBy { offer.scope.nodeCodes.indexOf(it) }
                 reached += covered
                 val coveredServices = covered.map { targets.getValue(it) }
-                val readBlocks =
+                val readBlocks = mutableMapOf<Service, MutableMap<Int, ByteArray>>()
+                try {
                     EncryptedBlockReader(
                             channel = channel,
                             maxBlocksPerRequest = maxBlocksPerRead,
                             errorLocationIndication = errorIndication,
                         )
-                        .read(coveredServices, blockReadHints(systemContext, coveredServices))
-                remaining.removeAll(covered.toSet())
-                readBlocks.forEach { (service, data) ->
-                    if (data.isNotEmpty()) {
-                        collected[service] = data
-                        blocksRead += data.size
-                    }
+                        .read(
+                            coveredServices,
+                            blockReadHints(systemContext, coveredServices),
+                            readBlocks,
+                        )
+                } finally {
+                    addBlockData(index, readBlocks)
                 }
+                remaining.removeAll(covered.toSet())
+                readServices += readBlocks.keys
+                blocksRead += readBlocks.values.sumOf { it.size }
             }
 
             liveAuthenticatedScope
@@ -182,30 +187,14 @@ internal object ReadBlocksWithEncryptionDesStep :
                 }
             }
 
-            if (collected.isNotEmpty()) {
-                scanContext =
-                    scanContext.copy(
-                        systemScanContexts =
-                            scanContext.systemScanContexts.mapIndexed { systemIndex, current ->
-                                if (systemIndex != index) current
-                                else {
-                                    val merged = current.serviceBlockData.toMutableMap()
-                                    collected.forEach { (service, data) ->
-                                        merged[service] = merged[service].orEmpty() + data
-                                    }
-                                    current.copy(serviceBlockData = merged)
-                                }
-                            },
-                    )
-            }
             totalTargets += targets.size
             totalReached += reached.size
-            totalReadServices += collected.size
+            totalReadServices += readServices.size
             totalBlocks += blocksRead
             outcomes +=
                 "System $label: ${targets.size} key-protected service(s), " +
                     "${reached.size} reachable with available keys, " +
-                    "${collected.size} read ($blocksRead block(s))"
+                    "${readServices.size} read ($blocksRead block(s))"
         }
 
         if (outcomes.isEmpty()) throw StepSkipped("No key-protected services found")

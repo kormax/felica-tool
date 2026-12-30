@@ -47,17 +47,18 @@ internal abstract class BlockReader(
         blocks: List<BlockListElement>,
     ): BatchResult
 
+    /** Reads blocks into [blocksByService], including those read before an exception. */
     suspend fun read(
         services: List<Service>,
-        hints: Map<Service, List<BlockReadCandidate>> = emptyMap(),
-    ): Map<Service, Map<Int, ByteArray>> {
+        hints: Map<Service, List<BlockReadCandidate>>,
+        blocksByService: MutableMap<Service, MutableMap<Int, ByteArray>>,
+    ) {
         require(
             hints.all { (service, candidates) ->
                 service in services && candidates.isNotEmpty()
             },
         )
 
-        val blocksByService = mutableMapOf<Service, MutableMap<Int, ByteArray>>()
         val states = services.associateWith { service ->
             hints[service]?.let(::HintReadState) ?: SequentialReadState()
         }
@@ -280,12 +281,9 @@ internal abstract class BlockReader(
                     )
                     continue
                 }
-                ScanLog.e(TAG, "Error reading blocks", error)
-                break
+                throw error
             }
         }
-
-        return blocksByService
     }
 
     private fun locateErrorTargets(
@@ -457,6 +455,20 @@ internal abstract class BlockReader(
         const val MAX_CONSECUTIVE_FAILURES = 32
     }
 }
+
+internal fun ScanSession.addBlockData(
+    systemIndex: Int,
+    blocksByService: Map<Service, Map<Int, ByteArray>>,
+) =
+    updateSystemContext(systemIndex) { context ->
+        context.copy(
+            serviceBlockData =
+                context.serviceBlockData +
+                    blocksByService.mapValues { (service, blocks) ->
+                        context.serviceBlockData[service].orEmpty() + blocks
+                    },
+        )
+    }
 
 internal fun ScanSession.blockReadHints(
     systemContext: SystemScanContext,

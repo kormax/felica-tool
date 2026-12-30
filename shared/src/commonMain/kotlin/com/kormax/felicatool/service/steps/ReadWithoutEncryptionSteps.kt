@@ -306,6 +306,8 @@ internal object ReadWithoutEncryptionDetermineServiceCodeAddressingSupportedStep
         context.commands.readWithoutEncryption.supported
 
     override suspend fun ScanSession.perform(): StepOutput {
+        var probedNode: Node = System
+
         val response =
             executeCommand(
                 withSelectedSystemCode =
@@ -317,15 +319,18 @@ internal object ReadWithoutEncryptionDetermineServiceCodeAddressingSupportedStep
                         "service_code_addressing_supported",
                     ),
             ) {
+                // On devices with ST chips, IC 24 replies to reads of non-service codes get lost
+                probedNode = if (attempt < 3) System else UNUSED_SERVICE
                 ReadWithoutEncryptionCommand(
                     idm = idm,
-                    serviceCodes = arrayOf(System.code),
+                    serviceCodes = arrayOf(probedNode.code),
                     blockListElements =
                         arrayOf(BlockListElement(serviceCodeListOrder = 0, blockNumber = 0)),
                 )
             }
         val addressingSupported =
             when (response.status) {
+                is Status.IllegalServiceType,
                 is Status.IllegalServiceCodeList -> CommandSupport.SUPPORTED
                 is Status.Success -> CommandSupport.UNSUPPORTED
                 else ->
@@ -342,7 +347,8 @@ internal object ReadWithoutEncryptionDetermineServiceCodeAddressingSupportedStep
             )
         }
         return StepOutput(
-            "Probe service code: FFFF\nStatus: ${formatStatus(response)}\n" +
+            "Probe service code: ${probedNode.code.toHexString().uppercase()}\n" +
+                "Status: ${formatStatus(response)}\n" +
                 "Service code addressing: ${if (addressingSupported == CommandSupport.SUPPORTED) "supported" else "not supported"}",
         )
     }

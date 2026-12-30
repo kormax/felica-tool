@@ -23,7 +23,6 @@ internal object ReadBlocksWithoutEncryptionStep :
             throw StepSkipped("No services found that don't require authentication")
         }
 
-        val updatedSystemContexts = mutableListOf<SystemScanContext>()
         val contextResults = mutableListOf<String>()
         var totalBlocksRead = 0
         var totalServicesProcessed = 0
@@ -39,11 +38,11 @@ internal object ReadBlocksWithoutEncryptionStep :
                 contextResults.add(
                     "System Context ${contextIndex + 1} ($systemCodeHex): No services without authentication found",
                 )
-                updatedSystemContexts.add(systemContext)
                 continue
             }
 
-            val blockDataByService =
+            val blockDataByService = mutableMapOf<Service, MutableMap<Int, ByteArray>>()
+            try {
                 UnencryptedBlockReader(
                         session = this,
                         systemCode = systemContext.systemCode,
@@ -54,11 +53,14 @@ internal object ReadBlocksWithoutEncryptionStep :
                         errorLocationIndication =
                             scanContext.commands.readWithoutEncryption.errorLocationIndication,
                     )
-                    .read(servicesWithoutAuth, blockReadHints(systemContext, servicesWithoutAuth))
-
-            updatedSystemContexts.add(
-                systemContext.copy(serviceBlockData = blockDataByService.mapKeys { it.key }),
-            )
+                    .read(
+                        servicesWithoutAuth,
+                        blockReadHints(systemContext, servicesWithoutAuth),
+                        blockDataByService,
+                    )
+            } finally {
+                addBlockData(contextIndex, blockDataByService)
+            }
 
             val contextBlocksRead = blockDataByService.values.sumOf { it.size }
             totalBlocksRead += contextBlocksRead
@@ -94,10 +96,8 @@ internal object ReadBlocksWithoutEncryptionStep :
             }
         }
 
-        scanContext = scanContext.copy(systemScanContexts = updatedSystemContexts)
-
         val collapsedResult =
-            "Read $totalBlocksRead blocks from $totalServicesProcessed services across ${updatedSystemContexts.size} system(s)"
+            "Read $totalBlocksRead blocks from $totalServicesProcessed services across ${scanContext.systemScanContexts.size} system(s)"
         val expandedResult = buildString {
             appendLine("Block Reading Results:")
             appendLine("Processed ${scanContext.systemScanContexts.size} system(s)")

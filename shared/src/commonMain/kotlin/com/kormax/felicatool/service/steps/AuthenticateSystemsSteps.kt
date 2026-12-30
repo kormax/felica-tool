@@ -126,20 +126,12 @@ internal object AuthenticateSystemsStep :
                                     loggedChannel(outcome),
                                     transport,
                                 )
-                            scanContext =
-                                scanContext.copy(
-                                    systemScanContexts =
-                                        scanContext.systemScanContexts.mapIndexed {
-                                            systemIndex,
-                                            current ->
-                                            if (systemIndex != index) current
-                                            else
-                                                current.copy(
-                                                    idi = outcome.information.issueId,
-                                                    pmi = outcome.information.issueParameter,
-                                                )
-                                        },
+                            updateSystemContext(index) {
+                                it.copy(
+                                    idi = outcome.information.issueId,
+                                    pmi = outcome.information.issueParameter,
                                 )
+                            }
                             finalOutcome = "authenticated"
                             authenticated++
                             stopSystem = true

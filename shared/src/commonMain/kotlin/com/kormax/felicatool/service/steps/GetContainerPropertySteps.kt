@@ -116,6 +116,11 @@ internal object GetContainerPropertiesStep :
                 }
 
             containerPropertyValues[property] = response.data
+            scanContext =
+                scanContext.copy(
+                    containerPropertyValues =
+                        scanContext.containerPropertyValues + (property to response.data),
+                )
             results.add(
                 buildString {
                     appendLine("Property: ${property.label()}")
@@ -124,12 +129,6 @@ internal object GetContainerPropertiesStep :
                 },
             )
         }
-
-        scanContext =
-            scanContext.copy(
-                containerPropertyValues =
-                    scanContext.containerPropertyValues + containerPropertyValues,
-            )
 
         return StepOutput(
             buildString {

@@ -1,6 +1,7 @@
 package com.kormax.felicatool.service.steps
 
 import com.kormax.felicatool.felica.*
+import com.kormax.felicatool.nfc.NfcTargetUnavailableException
 import com.kormax.felicatool.service.*
 import com.kormax.felicatool.ui.ScanStepIcon
 import kotlinx.coroutines.CancellationException
@@ -85,6 +86,8 @@ internal object ProbeSystemCodesManuallyStep :
                     "  - $systemCodeHex ($label): found (IDm ${pollingResponse.idm.toHexString().uppercase()}; $contextStatus)"
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: NfcTargetUnavailableException) {
+                throw e
             } catch (e: Exception) {
                 val error = e.message ?: e::class.simpleName ?: "Unknown error"
                 manualResultLines += "  - $systemCodeHex ($label): not found ($error)"
@@ -153,6 +156,8 @@ internal object ProbeSystemCodesManuallyStep :
                         "    - ${probeSystemCode.toHexString().uppercase()} -> ${discoveredSystemCode.toHexString().uppercase()} " +
                             "(IDm ${pollingResponse.idm.toHexString().uppercase()}; $contextStatus)"
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: NfcTargetUnavailableException) {
                     throw e
                 } catch (e: Exception) {
                     wildcardNoResponse++

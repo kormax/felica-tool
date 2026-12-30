@@ -1,5 +1,6 @@
 package com.kormax.felicatool.service
 
+import com.kormax.felicatool.felica.Area
 import com.kormax.felicatool.felica.CommunicationPerformance
 import com.kormax.felicatool.felica.ContainerInformation
 import com.kormax.felicatool.felica.CountInformation
@@ -11,6 +12,7 @@ import com.kormax.felicatool.felica.Node
 import com.kormax.felicatool.felica.Pmm
 import com.kormax.felicatool.felica.RequestProductInformationResponse
 import com.kormax.felicatool.felica.SpecificationVersion
+import com.kormax.felicatool.felica.System
 import com.kormax.felicatool.felica.SystemStatus
 import com.kormax.felicatool.felica.ValueLimitedPurseServiceProperty
 import com.kormax.felicatool.service.logging.CommunicationLogEntry
@@ -35,6 +37,22 @@ data class CardScanContext(
     inline fun withCommands(
         transform: CommandCapabilities.() -> CommandCapabilities,
     ): CardScanContext = copy(commands = commands.transform())
+
+    fun withoutUnconfirmedNodes(): CardScanContext =
+        copy(
+            systemScanContexts =
+                systemScanContexts.map { system ->
+                    system.copy(
+                        nodes =
+                            system.nodes.filter { node ->
+                                node !in system.registryPopulatedNodes ||
+                                    node is System ||
+                                    (node is Area && node.isRoot) ||
+                                    system.hasDataFor(node)
+                            },
+                    )
+                },
+        )
 }
 
 data class SystemScanContext(
@@ -59,4 +77,15 @@ data class SystemScanContext(
     val pmi: ByteArray? = null,
     /** Set of nodes discovered via force discovery that were not found in regular discovery. */
     val hiddenNodes: Set<Node> = emptySet(),
-)
+) {
+    fun hasDataFor(node: Node): Boolean =
+        nodeKeyVersions.containsKey(node) ||
+            nodeAesKeyVersions.containsKey(node) ||
+            nodeDesKeyVersions.containsKey(node) ||
+            nodeBlockCounts.containsKey(node) ||
+            nodeAssignedBlockCounts.containsKey(node) ||
+            nodeFreeBlockCounts.containsKey(node) ||
+            serviceBlockData.containsKey(node) ||
+            nodeValueLimitedPurseProperties.containsKey(node) ||
+            nodeMacCommunicationProperties.containsKey(node)
+}

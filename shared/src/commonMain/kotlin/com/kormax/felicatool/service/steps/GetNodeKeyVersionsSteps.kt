@@ -42,10 +42,9 @@ internal object GetNodeKeyVersionsStep :
         // Get key versions in batches (max 32 nodes per request)
         val maxNodesPerRequest = 32
         val keyVersionResults = mutableListOf<String>()
-        val updatedSystemContexts = mutableListOf<SystemScanContext>()
 
         // Process each system context separately
-        for (systemContext in scanContext.systemScanContexts) {
+        for ((contextIndex, systemContext) in scanContext.systemScanContexts.withIndex()) {
             val systemNodes = systemContext.nodes
             val nodeKeyVersionsMap = mutableMapOf<Node, KeyVersion>()
 
@@ -53,10 +52,15 @@ internal object GetNodeKeyVersionsStep :
                 continue
             }
             systemNodes.chunked(maxNodesPerRequest).forEachIndexed { batchIndex, nodeBatch ->
-                val nodeCodes = nodeBatch.map { it.code }.toTypedArray()
                 val requestServiceResponse =
                     executeCommand(withSelectedSystemCode = systemContext.systemCode) {
-                        RequestServiceCommand(idm, nodeCodes)
+                        // On devices with ST chips, IC 24 replies for few nodes can get lost
+                        val extraNodes = List(attempt - 1) { UNUSED_SERVICE }
+                        val requestedNodes = (nodeBatch + extraNodes).take(maxNodesPerRequest)
+                        RequestServiceCommand(
+                            idm,
+                            requestedNodes.map { it.code }.toTypedArray(),
+                        )
                     }
 
                 // Collect key version results for this batch
@@ -75,37 +79,24 @@ internal object GetNodeKeyVersionsStep :
                         nodeKeyVersionsMap[node] = keyVersion
                     }
                 }
-            }
-            // Filter out registry-populated nodes that don't actually exist on the card
-            // Only filter nodes that were populated from registry, keep discovered nodes as-is
-            // Always keep System and root Area nodes as they are structural
-            val filteredNodes = systemNodes.filter { node ->
-                // Always keep System and root Area nodes
-                if (node is System || (node is Area && node.isRoot)) {
-                    return@filter true
-                }
-                val isRegistryPopulated = systemContext.registryPopulatedNodes.contains(node)
-                if (isRegistryPopulated) {
-                    // Registry nodes must have a key version to be kept
-                    nodeKeyVersionsMap.containsKey(node)
-                } else {
-                    // Discovered nodes are always kept
-                    true
-                }
-            }
 
-            // Update context with key version data and filtered nodes
-            val updatedSystemContext =
-                systemContext.copy(nodes = filteredNodes, nodeKeyVersions = nodeKeyVersionsMap)
-            updatedSystemContexts.add(updatedSystemContext)
+                updateSystemContext(contextIndex) {
+                    it.copy(
+                        nodes =
+                            it.nodes -
+                                systemContext.absentRegistryNodes(
+                                    nodeBatch,
+                                    nodeKeyVersionsMap.keys,
+                                ),
+                        nodeKeyVersions = nodeKeyVersionsMap.toMap(),
+                    )
+                }
+            }
         }
-
-        // Update scan context with all system contexts
-        scanContext = scanContext.copy(systemScanContexts = updatedSystemContexts)
 
         // Return summary with key version details
         val collapsedSummary =
-            "Got node key versions for ${areas.size} areas, ${services.size} services across ${updatedSystemContexts.size} system(s)"
+            "Got node key versions for ${areas.size} areas, ${services.size} services across ${scanContext.systemScanContexts.size} system(s)"
         val expandedResult =
             if (keyVersionResults.isNotEmpty()) {
                 collapsedSummary + "\n" + keyVersionResults.joinToString("\n")
@@ -131,11 +122,10 @@ internal object GetNodeKeyVersionsStep :
         // Get key versions in batches (max 32 nodes per request)
         val maxNodesPerRequest = 32
         val keyVersionResults = mutableListOf<String>()
-        val updatedSystemContexts = mutableListOf<SystemScanContext>()
         var globalEncryptionId: EncryptionIdentifier? = null
 
         // Process each system context separately
-        for (systemContext in scanContext.systemScanContexts) {
+        for ((contextIndex, systemContext) in scanContext.systemScanContexts.withIndex()) {
             val nodes = systemContext.nodes
             val nodeAesKeyVersionsMap = mutableMapOf<Node, KeyVersion>()
             val nodeDesKeyVersionsMap = mutableMapOf<Node, KeyVersion>()
@@ -213,44 +203,26 @@ internal object GetNodeKeyVersionsStep :
                         "${systemContext.systemCode?.toHexString() ?: "unknown"} - Batch ${batchIndex + 1}: Error - Status: ${requestServiceV2Response.statusFlag1.toInt() and 0xFF}",
                     )
                 }
-            }
 
-            // Filter out registry-populated nodes that don't actually exist on the card
-            // Only filter nodes that were populated from registry, keep discovered nodes as-is
-            // Always keep System and root Area nodes as they are structural
-            val filteredNodes = nodes.filter { node ->
-                // Always keep System and root Area nodes
-                if (node is System || (node is Area && node.isRoot)) {
-                    return@filter true
-                }
-                val isRegistryPopulated = systemContext.registryPopulatedNodes.contains(node)
-                if (isRegistryPopulated) {
-                    // Registry nodes must have either AES or DES key version to be kept
-                    nodeAesKeyVersionsMap.containsKey(node) ||
-                        nodeDesKeyVersionsMap.containsKey(node)
-                } else {
-                    // Discovered nodes are always kept
-                    true
+                updateSystemContext(contextIndex) {
+                    it.copy(
+                        nodes =
+                            it.nodes -
+                                systemContext.absentRegistryNodes(
+                                    nodeBatch,
+                                    nodeAesKeyVersionsMap.keys + nodeDesKeyVersionsMap.keys,
+                                ),
+                        nodeAesKeyVersions = nodeAesKeyVersionsMap.toMap(),
+                        nodeDesKeyVersions = nodeDesKeyVersionsMap.toMap(),
+                        encryptionIdentifier = encryptionId,
+                    )
                 }
             }
-
-            // Update context with key version data and filtered nodes
-            val updatedSystemContext =
-                systemContext.copy(
-                    nodes = filteredNodes,
-                    nodeAesKeyVersions = nodeAesKeyVersionsMap,
-                    nodeDesKeyVersions = nodeDesKeyVersionsMap,
-                    encryptionIdentifier = encryptionId,
-                )
-            updatedSystemContexts.add(updatedSystemContext)
         }
-
-        // Update scan context with all system contexts
-        scanContext = scanContext.copy(systemScanContexts = updatedSystemContexts)
 
         // Return summary with key version details
         val collapsedSummary =
-            "Got enhanced node key versions for ${areas.size} areas, ${services.size} services across ${updatedSystemContexts.size} system(s)"
+            "Got enhanced node key versions for ${areas.size} areas, ${services.size} services across ${scanContext.systemScanContexts.size} system(s)"
         val expandedResult =
             if (keyVersionResults.isNotEmpty()) {
                 collapsedSummary + "\n" + keyVersionResults.joinToString("\n")
@@ -260,6 +232,17 @@ internal object GetNodeKeyVersionsStep :
 
         return StepOutput(result = expandedResult, collapsedResult = collapsedSummary)
     }
+
+    private fun SystemScanContext.absentRegistryNodes(
+        nodes: List<Node>,
+        nodesWithKeyVersion: Set<Node>,
+    ): Set<Node> =
+        nodes.filterTo(mutableSetOf()) { node ->
+            node in registryPopulatedNodes &&
+                node !in nodesWithKeyVersion &&
+                node !is System &&
+                !(node is Area && node.isRoot)
+        }
 
     /**
      * Force discover all nodes by iterating through all possible node codes (0-1023) with all known

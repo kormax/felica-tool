@@ -3,7 +3,6 @@ package com.kormax.felicatool.service.steps
 import com.kormax.felicatool.felica.*
 import com.kormax.felicatool.service.*
 import com.kormax.felicatool.ui.ScanStepIcon
-import kotlinx.coroutines.CancellationException
 
 internal object GetSystemStatusDetermineSupportedStep :
     CommandSupportScanStep(
@@ -91,60 +90,41 @@ internal object GetSystemStatusesStep :
             )
         }
 
-        var errors = 0
         val results = mutableListOf<String>()
-        val updatedSystemContexts = mutableListOf<SystemScanContext>()
 
         // Process each system context separately
         for ((contextIndex, systemContext) in scanContext.systemScanContexts.withIndex()) {
             val systemCodeHex = systemContext.systemCode?.toHexString()?.uppercase() ?: "unknown"
 
-            try {
-                val getSystemStatusResponse =
-                    executeCommand(withSelectedSystemCode = systemContext.systemCode) {
-                        GetSystemStatusCommand(idm)
-                    }
-
-                val updatedSystemContext =
-                    systemContext.copy(systemStatus = getSystemStatusResponse.systemStatus)
-                updatedSystemContexts.add(updatedSystemContext)
-
-                // Build result for this system
-                val systemResult = buildString {
-                    appendLine("System ${contextIndex + 1} ($systemCodeHex):")
-                    appendLine(
-                        "  Status Flags: ${formatStatus(getSystemStatusResponse, prefix = "")}",
-                    )
-                    appendLine(
-                        "  Format Version: 0x${byteToHex(getSystemStatusResponse.systemStatus.formatVersion)}",
-                    )
-
-                    val systemStatusBytes = getSystemStatusResponse.systemStatus.toByteArray()
-                    val statusData = systemStatusBytes.copyOfRange(1, systemStatusBytes.size)
-                    if (statusData.isNotEmpty()) {
-                        appendLine("  Data: ${statusData.toHexString()}")
-                    } else {
-                        appendLine("  Data: None")
-                    }
+            val getSystemStatusResponse =
+                executeCommand(withSelectedSystemCode = systemContext.systemCode) {
+                    GetSystemStatusCommand(idm)
                 }
 
-                results.add(systemResult)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                errors++
-                updatedSystemContexts.add(systemContext) // Keep original context
-                results.add(
-                    "System ${contextIndex + 1} ($systemCodeHex): Failed to get system status - ${e.message}",
-                )
+            updateSystemContext(contextIndex) {
+                it.copy(systemStatus = getSystemStatusResponse.systemStatus)
             }
-        }
 
-        // Update scan context with all system contexts
-        scanContext = scanContext.copy(systemScanContexts = updatedSystemContexts)
+            // Build result for this system
+            val systemResult = buildString {
+                appendLine("System ${contextIndex + 1} ($systemCodeHex):")
+                appendLine(
+                    "  Status Flags: ${formatStatus(getSystemStatusResponse, prefix = "")}",
+                )
+                appendLine(
+                    "  Format Version: 0x${byteToHex(getSystemStatusResponse.systemStatus.formatVersion)}",
+                )
 
-        if (errors > 0) {
-            throw RuntimeException("Get System Status encountered $errors error(s)")
+                val systemStatusBytes = getSystemStatusResponse.systemStatus.toByteArray()
+                val statusData = systemStatusBytes.copyOfRange(1, systemStatusBytes.size)
+                if (statusData.isNotEmpty()) {
+                    appendLine("  Data: ${statusData.toHexString()}")
+                } else {
+                    appendLine("  Data: None")
+                }
+            }
+
+            results.add(systemResult)
         }
 
         return StepOutput(

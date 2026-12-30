@@ -57,7 +57,6 @@ internal object GetNodeBlockInformationStep :
         }
 
         val results = mutableListOf<String>()
-        val updatedSystemContexts = mutableListOf<SystemScanContext>()
         var totalBlockCountsRetrieved = 0
 
         for ((contextIndex, systemContext) in scanContext.systemScanContexts.withIndex()) {
@@ -66,17 +65,17 @@ internal object GetNodeBlockInformationStep :
 
             if (nodes.isEmpty()) {
                 results.add("System Context ${contextIndex + 1} ($systemCodeHex): No nodes found")
-                updatedSystemContexts.add(systemContext)
                 continue
             }
 
             val result =
                 when (method) {
-                    BlockInformationMethod.EX -> loadExtendedBlockCounts(systemContext, nodes)
-                    BlockInformationMethod.REGULAR -> loadRegularBlockCounts(systemContext, nodes)
+                    BlockInformationMethod.EX ->
+                        loadExtendedBlockCounts(contextIndex, systemContext, nodes)
+                    BlockInformationMethod.REGULAR ->
+                        loadRegularBlockCounts(contextIndex, systemContext, nodes)
                 }
             totalBlockCountsRetrieved += result.countsRetrieved
-            updatedSystemContexts.add(result.systemContext)
 
             results.add(
                 buildString {
@@ -92,8 +91,6 @@ internal object GetNodeBlockInformationStep :
                 },
             )
         }
-
-        scanContext = scanContext.copy(systemScanContexts = updatedSystemContexts)
 
         val collapsedResult =
             "Loaded block counts for $totalBlockCountsRetrieved/${allNodes.size} node(s) using ${method.label}"
@@ -115,6 +112,7 @@ internal object GetNodeBlockInformationStep :
     }
 
     private suspend fun ScanSession.loadExtendedBlockCounts(
+        contextIndex: Int,
         systemContext: SystemScanContext,
         nodes: List<Node>,
     ): BlockInformationLoadResult {
@@ -144,21 +142,23 @@ internal object GetNodeBlockInformationStep :
                 nodeAssignedBlockCountsMap[node] = assignedCount
                 nodeFreeBlockCountsMap[node] = freeCount
             }
+
+            updateSystemContext(contextIndex) {
+                it.copy(
+                    nodeAssignedBlockCounts = nodeAssignedBlockCountsMap.toMap(),
+                    nodeFreeBlockCounts = nodeFreeBlockCountsMap.toMap(),
+                )
+            }
         }
 
         return BlockInformationLoadResult(
-            systemContext =
-                systemContext.copy(
-                    nodeBlockCounts = emptyMap(),
-                    nodeAssignedBlockCounts = nodeAssignedBlockCountsMap,
-                    nodeFreeBlockCounts = nodeFreeBlockCountsMap,
-                ),
             lines = lines,
             countsRetrieved = countsRetrieved,
         )
     }
 
     private suspend fun ScanSession.loadRegularBlockCounts(
+        contextIndex: Int,
         systemContext: SystemScanContext,
         nodes: List<Node>,
     ): BlockInformationLoadResult {
@@ -203,15 +203,17 @@ internal object GetNodeBlockInformationStep :
                     " ${node.fullCode.toHexString().padStart(8, ' ')}: $assignedText | $freeText",
                 )
             }
+
+            updateSystemContext(contextIndex) {
+                it.copy(
+                    nodeBlockCounts = nodeBlockCountsMap.toMap(),
+                    nodeAssignedBlockCounts = nodeAssignedBlockCountsMap.toMap(),
+                    nodeFreeBlockCounts = nodeFreeBlockCountsMap.toMap(),
+                )
+            }
         }
 
         return BlockInformationLoadResult(
-            systemContext =
-                systemContext.copy(
-                    nodeBlockCounts = nodeBlockCountsMap,
-                    nodeAssignedBlockCounts = nodeAssignedBlockCountsMap,
-                    nodeFreeBlockCounts = nodeFreeBlockCountsMap,
-                ),
             lines = lines,
             countsRetrieved = countsRetrieved,
         )
@@ -224,7 +226,6 @@ private enum class BlockInformationMethod(val label: String) {
 }
 
 private data class BlockInformationLoadResult(
-    val systemContext: SystemScanContext,
     val lines: List<String>,
     val countsRetrieved: Int,
 )

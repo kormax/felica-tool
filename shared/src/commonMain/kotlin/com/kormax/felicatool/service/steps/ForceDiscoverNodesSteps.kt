@@ -1,10 +1,8 @@
 package com.kormax.felicatool.service.steps
 
 import com.kormax.felicatool.felica.*
-import com.kormax.felicatool.logging.ScanLog
 import com.kormax.felicatool.service.*
 import com.kormax.felicatool.ui.ScanStepIcon
-import kotlinx.coroutines.CancellationException
 
 internal object ForceDiscoverNodesStep :
     ScanStep(
@@ -26,7 +24,6 @@ internal object ForceDiscoverNodesStep :
         val useReadWithoutEncryption = !requestServiceV2Supported && !requestServiceSupported
         val useV2 = requestServiceV2Supported
         val results = mutableListOf<String>()
-        val updatedSystemContexts = mutableListOf<SystemScanContext>()
 
         // All known service attributes to probe
         val serviceAttributes = ServiceAttribute.entries
@@ -45,15 +42,17 @@ internal object ForceDiscoverNodesStep :
         var totalHiddenAreas = 0
 
         // Process each system context
-        for (systemContext in scanContext.systemScanContexts) {
+        for ((contextIndex, systemContext) in scanContext.systemScanContexts.withIndex()) {
             if (useReadWithoutEncryption) {
-                val services = discoverNodesWithReadWithoutEncryption(systemContext)
-                updatedSystemContexts.add(
-                    systemContext.copy(
-                        nodes = systemContext.nodes + services,
-                        hiddenNodes = systemContext.hiddenNodes + services,
-                    ),
-                )
+                val services =
+                    discoverNodesWithReadWithoutEncryption(systemContext) { service ->
+                        updateSystemContext(contextIndex) {
+                            it.copy(
+                                nodes = it.nodes + service,
+                                hiddenNodes = it.hiddenNodes + service,
+                            )
+                        }
+                    }
                 totalDiscovered += services.size
                 totalHidden += services.size
                 totalHiddenServices += services.size
@@ -105,95 +104,78 @@ internal object ForceDiscoverNodesStep :
 
             // Process in batches
             nodesToProbe.chunked(batchSize).forEach { batch ->
-                try {
-                    val nodeCodes = batch.map { it.code }.toTypedArray()
+                val nodeCodes = batch.map { it.code }.toTypedArray()
 
-                    val slots: List<SlotResult> =
-                        if (useV2) {
-                            val response =
-                                executeCommand(withSelectedSystemCode = systemContext.systemCode) {
-                                    RequestServiceV2Command(idm, nodeCodes)
-                                }
-                            if (!response.isStatusSuccessful) return@forEach
-                            batch.indices.map { i ->
-                                val aes = response.aesKeyVersions[i]
-                                val des = response.desKeyVersions[i]
-                                SlotResult(aes, "AES") { node ->
-                                    newNodeAesKeyVersions[node] = aes
-                                    if (!des.isMissing) newNodeDesKeyVersions[node] = des
-                                }
+                val slots: List<SlotResult> =
+                    if (useV2) {
+                        val response =
+                            executeCommand(withSelectedSystemCode = systemContext.systemCode) {
+                                RequestServiceV2Command(idm, nodeCodes)
                             }
-                        } else {
-                            val response =
-                                executeCommand(withSelectedSystemCode = systemContext.systemCode) {
-                                    RequestServiceCommand(idm, nodeCodes)
-                                }
-                            batch.indices.map { i ->
-                                val kv = response.keyVersions[i]
-                                SlotResult(kv, "Key") { node -> newNodeKeyVersions[node] = kv }
+                        if (!response.isStatusSuccessful) return@forEach
+                        batch.indices.map { i ->
+                            val aes = response.aesKeyVersions[i]
+                            val des = response.desKeyVersions.getOrNull(i) ?: KeyVersion.MISSING
+                            SlotResult(aes, "AES") { node ->
+                                newNodeAesKeyVersions[node] = aes
+                                if (!des.isMissing) newNodeDesKeyVersions[node] = des
                             }
                         }
-
-                    batch.forEachIndexed { index, node ->
-                        val (keyVersion, keyLabel, store) = slots[index]
-                        // If key version is not FFFF, the node exists
-                        if (!keyVersion.isMissing) {
-                            val codeHex = node.code.toHexString().uppercase()
-                            store(node)
-                            if (!existingNodeCodes.contains(codeHex)) {
-                                // This is a hidden node
-                                newlyDiscoveredNodes.add(node)
-                                hiddenNodesSet.add(node)
-                                totalHidden++
-                                when (node) {
-                                    is Service -> {
-                                        totalHiddenServices++
-                                        results.add(
-                                            "${systemContext.systemCode?.toHexString() ?: "unknown"} - Hidden Service $codeHex: $keyLabel v${keyVersion.toInt()}",
-                                        )
-                                    }
-                                    is Area -> {
-                                        totalHiddenAreas++
-                                        results.add(
-                                            "${systemContext.systemCode?.toHexString() ?: "unknown"} - Hidden Area $codeHex: $keyLabel v${keyVersion.toInt()}",
-                                        )
-                                    }
-                                    else -> {}
-                                }
+                    } else {
+                        val response =
+                            executeCommand(withSelectedSystemCode = systemContext.systemCode) {
+                                RequestServiceCommand(idm, nodeCodes)
                             }
-                            totalDiscovered++
+                        batch.indices.map { i ->
+                            val kv = response.keyVersions[i]
+                            SlotResult(kv, "Key") { node -> newNodeKeyVersions[node] = kv }
                         }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    // Log error but continue with next batch
-                    ScanLog.w("CardScanService", "Force discover batch failed: ${e.message}")
+
+                batch.forEachIndexed { index, node ->
+                    val (keyVersion, keyLabel, store) = slots[index]
+                    // If key version is not FFFF, the node exists
+                    if (!keyVersion.isMissing) {
+                        val codeHex = node.code.toHexString().uppercase()
+                        store(node)
+                        if (!existingNodeCodes.contains(codeHex)) {
+                            // This is a hidden node
+                            newlyDiscoveredNodes.add(node)
+                            hiddenNodesSet.add(node)
+                            totalHidden++
+                            when (node) {
+                                is Service -> {
+                                    totalHiddenServices++
+                                    results.add(
+                                        "${systemContext.systemCode?.toHexString() ?: "unknown"} - Hidden Service $codeHex: $keyLabel v${keyVersion.toInt()}",
+                                    )
+                                }
+                                is Area -> {
+                                    totalHiddenAreas++
+                                    results.add(
+                                        "${systemContext.systemCode?.toHexString() ?: "unknown"} - Hidden Area $codeHex: $keyLabel v${keyVersion.toInt()}",
+                                    )
+                                }
+                                else -> {}
+                            }
+                        }
+                        totalDiscovered++
+                    }
+                }
+
+                updateSystemContext(contextIndex) {
+                    it.copy(
+                        nodes = systemContext.nodes + newlyDiscoveredNodes,
+                        hiddenNodes = systemContext.hiddenNodes + hiddenNodesSet,
+                        nodeKeyVersions = systemContext.nodeKeyVersions + newNodeKeyVersions,
+                        nodeAesKeyVersions =
+                            systemContext.nodeAesKeyVersions + newNodeAesKeyVersions,
+                        nodeDesKeyVersions =
+                            systemContext.nodeDesKeyVersions + newNodeDesKeyVersions,
+                    )
                 }
             }
-
-            // Merge newly discovered nodes with existing nodes
-            val allNodes = systemContext.nodes + newlyDiscoveredNodes
-            val mergedHiddenNodes = systemContext.hiddenNodes + hiddenNodesSet
-
-            // Merge key versions (existing + newly discovered)
-            val mergedNodeKeyVersions = systemContext.nodeKeyVersions + newNodeKeyVersions
-            val mergedNodeAesKeyVersions = systemContext.nodeAesKeyVersions + newNodeAesKeyVersions
-            val mergedNodeDesKeyVersions = systemContext.nodeDesKeyVersions + newNodeDesKeyVersions
-
-            val updatedSystemContext =
-                systemContext.copy(
-                    nodes = allNodes,
-                    hiddenNodes = mergedHiddenNodes,
-                    nodeKeyVersions = mergedNodeKeyVersions,
-                    nodeAesKeyVersions = mergedNodeAesKeyVersions,
-                    nodeDesKeyVersions = mergedNodeDesKeyVersions,
-                )
-            updatedSystemContexts.add(updatedSystemContext)
         }
-
-        // Update scan context with all system contexts
-        scanContext = scanContext.copy(systemScanContexts = updatedSystemContexts)
 
         val collapsedSummary =
             "Force discovered $totalHidden hidden node(s) ($totalHiddenAreas areas, $totalHiddenServices services) out of $totalDiscovered total present"

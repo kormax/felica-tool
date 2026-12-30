@@ -88,7 +88,7 @@ class CardScanService(
         val scanDuration = scanStartTime.elapsedNow()
         session.context =
             session.context.copy(scanDurationMillis = scanDuration.inWholeMilliseconds)
-        scanContext = session.contextSnapshot()
+        scanContext = session.contextSnapshot().withoutUnconfirmedNodes()
 
         return CardScanResult(
             steps = workingSteps,

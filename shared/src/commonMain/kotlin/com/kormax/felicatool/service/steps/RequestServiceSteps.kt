@@ -9,6 +9,8 @@ import kotlin.time.Duration.Companion.milliseconds
 private const val REQUEST_SERVICE_UNKNOWN_ATTRIBUTE_PROBE_ATTEMPTS = 3
 private const val REQUEST_SERVICE_UNKNOWN_ATTRIBUTE_SERVICE_NUMBER = 0
 
+internal val UNUSED_SERVICE = Service(1023, ServiceAttribute.RandomRoWithoutKey)
+
 internal object RequestServiceDetermineSupportedStep :
     CommandSupportScanStep(
         id = "request_service_determine_supported",
@@ -34,15 +36,8 @@ internal object RequestServiceDetermineSupportedStep :
                 withSelectedSystemCode = SYSTEM_CODE_WILDCARD,
                 attempts = supportCheckAttempts("request_service"),
             ) {
-                requestedNodes =
-                    when (attempt) {
-                        // Heuristics
-                        // For some reason, the special Octopus variant (IC 24) succeeds more if
-                        // we try different values when re-attempting the command
-                        1 -> listOf(System)
-                        2 -> listOf(Area.ROOT)
-                        else -> listOf(System, Area.ROOT)
-                    }
+                // On devices with ST chips, IC 24 replies get lost when fewer nodes are requested
+                requestedNodes = listOf(System, Area.ROOT, UNUSED_SERVICE).take(attempt)
                 RequestServiceCommand(
                     idm,
                     requestedNodes.map { node -> node.code }.toTypedArray(),

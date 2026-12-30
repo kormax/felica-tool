@@ -90,6 +90,16 @@ internal constructor(
             context = value
         }
 
+    fun updateSystemContext(index: Int, transform: (SystemScanContext) -> SystemScanContext) {
+        scanContext =
+            scanContext.copy(
+                systemScanContexts =
+                    scanContext.systemScanContexts.mapIndexed { systemIndex, current ->
+                        if (systemIndex == index) transform(current) else current
+                    },
+            )
+    }
+
     private var activeSystemCode: ByteArray? = null
 
     private var currentModeValue: Mode = Mode.Mode0
@@ -528,9 +538,11 @@ internal constructor(
             } else {
                 val canPoll =
                     try {
-                        selectSystemCode(systemCode)
+                        executeCommand { PollingCommand(systemCode = systemCode) }
                         true
                     } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: NfcTargetUnavailableException) {
                         throw e
                     } catch (e: Exception) {
                         ScanLog.d(

@@ -6,16 +6,15 @@ import com.kormax.felicatool.nfc.TransceiveTimeoutException
 import com.kormax.felicatool.service.*
 import com.kormax.felicatool.ui.ScanStepIcon
 import com.kormax.felicatool.util.NodeDefinitionType
-import kotlinx.coroutines.CancellationException
 
 private data class NodeDiscoveryResult(
     val methodLabel: String,
-    val systemContexts: List<SystemScanContext>,
     val details: List<String>,
 )
 
 internal suspend fun ScanSession.discoverNodesWithReadWithoutEncryption(
     systemContext: SystemScanContext,
+    onServiceFound: (Service) -> Unit = {},
 ): List<Service> {
     val attributes =
         ServiceAttribute.entries.filter {
@@ -65,6 +64,7 @@ internal suspend fun ScanSession.discoverNodesWithReadWithoutEncryption(
                 is Status.AuthenticationRequired,
                 is Status.RandomChallengeWriteRequired -> {
                     services.add(service)
+                    onServiceFound(service)
                     ScanLog.d(
                         "CardScanService",
                         "Read Without Encryption discovered service ${service.code.toHexString()} in system ${formatSystemCodeLabel(systemContext.systemCode)}: ${formatStatus(response)}",
@@ -101,38 +101,39 @@ internal object DiscoverNodesStep :
             when {
                 scanContext.commands.readWithoutEncryption.serviceCodeAddressingSupported ==
                     CommandSupport.UNSUPPORTED -> {
-                    val systemContexts =
-                        ensureNodeDiscoverySystemContexts().map { context ->
-                            val response =
-                                executeCommand(withSelectedSystemCode = context.systemCode) {
-                                    ReadWithoutEncryptionCommand(
-                                        idm = idm,
-                                        serviceCodes = arrayOf(byteArrayOf(0x09, 0x00)),
-                                        blockListElements =
-                                            arrayOf(
-                                                BlockListElement(
-                                                    serviceCodeListOrder = 0,
-                                                    blockNumber = 0,
-                                                ),
+                    ensureNodeDiscoverySystemContexts().forEachIndexed { index, context ->
+                        val response =
+                            executeCommand(withSelectedSystemCode = context.systemCode) {
+                                ReadWithoutEncryptionCommand(
+                                    idm = idm,
+                                    serviceCodes = arrayOf(byteArrayOf(0x09, 0x00)),
+                                    blockListElements =
+                                        arrayOf(
+                                            BlockListElement(
+                                                serviceCodeListOrder = 0,
+                                                blockNumber = 0,
                                             ),
-                                    )
-                                }
-                            if (response.status !is Status.Success) {
-                                throw StepBehaviorUnexpected(
-                                    "Cannot read anonymous service: ${formatStatus(response)}",
+                                        ),
                                 )
                             }
-                            context.copy(nodes = listOf(System, AnonymousService))
+                        if (response.status !is Status.Success) {
+                            throw StepBehaviorUnexpected(
+                                "Cannot read anonymous service: ${formatStatus(response)}",
+                            )
                         }
+                        updateSystemContext(index) {
+                            it.copy(nodes = listOf(System, AnonymousService))
+                        }
+                    }
                     details.add("Service codes are not validated; using a single anonymous service")
-                    NodeDiscoveryResult("Read Without Encryption", systemContexts, emptyList())
+                    NodeDiscoveryResult("Read Without Encryption", emptyList())
                 }
                 requestCodeListSupported -> {
                     val requestCodeListResult = discoverNodesWithRequestCodeList()
                     details.addAll(requestCodeListResult.details)
 
                     if (
-                        !requestCodeListResult.systemContexts.any { context ->
+                        !scanContext.systemScanContexts.any { context ->
                             hasNonStructuralNodes(context.nodes)
                         } && searchServiceCodeSupported
                     ) {
@@ -152,56 +153,44 @@ internal object DiscoverNodesStep :
                     searchServiceCodeResult
                 }
                 readWithoutEncryptionSupported -> {
-                    val (knownSystemContexts, _) =
-                        applyKnownNodeFallbacks(
-                            systemContexts = ensureNodeDiscoverySystemContexts(),
-                            force = false,
-                            details = details,
-                        )
-                    val results = knownSystemContexts.map { systemContext ->
-                        if (hasNonStructuralNodes(systemContext.nodes)) {
-                            details.add(
-                                "System ${formatSystemCodeLabel(systemContext.systemCode)}: using known nodes; skipping Read Without Encryption discovery",
-                            )
-                            NodeDiscoveryResult(
-                                methodLabel = "Known Node Fallback",
-                                systemContexts = listOf(systemContext),
-                                details = emptyList(),
-                            )
-                        } else {
-                            val services = discoverNodesWithReadWithoutEncryption(systemContext)
-                            details.add(
-                                "System ${formatSystemCodeLabel(systemContext.systemCode)}: Read Without Encryption found ${services.size} service(s)",
-                            )
-                            NodeDiscoveryResult(
-                                methodLabel = "Read Without Encryption",
-                                systemContexts =
-                                    listOf(
-                                        systemContext.copy(
-                                            nodes =
-                                                normalizeDiscoveredNodes(
-                                                    systemContext.nodes + services,
-                                                ),
-                                        ),
-                                    ),
-                                details = emptyList(),
-                            )
+                    ensureNodeDiscoverySystemContexts()
+                    applyKnownNodeFallbacks(force = false, details = details)
+                    val methodLabels =
+                        scanContext.systemScanContexts.mapIndexed { index, systemContext ->
+                            if (hasNonStructuralNodes(systemContext.nodes)) {
+                                details.add(
+                                    "System ${formatSystemCodeLabel(systemContext.systemCode)}: using known nodes; skipping Read Without Encryption discovery",
+                                )
+                                "Known Node Fallback"
+                            } else {
+                                updateSystemContext(index) {
+                                    it.copy(nodes = normalizeDiscoveredNodes(it.nodes))
+                                }
+                                val services =
+                                    discoverNodesWithReadWithoutEncryption(systemContext) { service
+                                        ->
+                                        updateSystemContext(index) {
+                                            it.copy(nodes = it.nodes + service)
+                                        }
+                                    }
+                                details.add(
+                                    "System ${formatSystemCodeLabel(systemContext.systemCode)}: Read Without Encryption found ${services.size} service(s)",
+                                )
+                                "Read Without Encryption"
+                            }
                         }
-                    }
                     NodeDiscoveryResult(
-                        methodLabel = results.map { it.methodLabel }.distinct().joinToString(" / "),
-                        systemContexts = results.flatMap { it.systemContexts },
+                        methodLabel = methodLabels.distinct().joinToString(" / "),
                         details = emptyList(),
                     )
                 }
                 else -> {
-                    val systemContexts = ensureNodeDiscoverySystemContexts()
+                    ensureNodeDiscoverySystemContexts()
                     details.add(
                         "No supported node discovery command; using known-node fallback where available",
                     )
                     NodeDiscoveryResult(
                         methodLabel = "Known Node Fallback",
-                        systemContexts = systemContexts,
                         details = emptyList(),
                     )
                 }
@@ -211,19 +200,10 @@ internal object DiscoverNodesStep :
             !requestCodeListSupported &&
                 !searchServiceCodeSupported &&
                 !readWithoutEncryptionSupported
-        val (finalSystemContexts, fallbackSystems) =
-            if (fallbackAllowed) {
-                applyKnownNodeFallbacks(
-                    systemContexts = discoveryResult.systemContexts,
-                    force = true,
-                    details = details,
-                )
-            } else {
-                discoveryResult.systemContexts to 0
-            }
+        val fallbackSystems =
+            if (fallbackAllowed) applyKnownNodeFallbacks(force = true, details = details) else 0
 
-        scanContext = scanContext.copy(systemScanContexts = finalSystemContexts)
-
+        val finalSystemContexts = scanContext.systemScanContexts
         val allDiscoveredNodes = finalSystemContexts.flatMap { it.nodes }
         val areas = allDiscoveredNodes.filterIsInstance<Area>()
         val services = allDiscoveredNodes.filterIsInstance<Service>()
@@ -299,72 +279,53 @@ internal object DiscoverNodesStep :
 
     private suspend fun ScanSession.discoverNodesWithRequestCodeList(): NodeDiscoveryResult {
         val details = mutableListOf<String>()
-        val updatedSystemContexts = mutableListOf<SystemScanContext>()
         val systemContexts = ensureNodeDiscoverySystemContexts()
 
         for ((contextIndex, systemContext) in systemContexts.withIndex()) {
             val systemCodeHex = formatSystemCodeLabel(systemContext.systemCode)
 
-            try {
-                val areas = mutableListOf<Area>()
-                val services = mutableListOf<Service>()
-                var requestCount = 0
-                var stopReason = "completed"
+            val areas = mutableListOf<Area>()
+            val services = mutableListOf<Service>()
+            var requestCount = 0
+            var stopReason = "completed"
 
-                for (index in 1..RequestCodeListCommand.MAX_ITERATOR_INDEX) {
-                    val requestCodeListResponse =
-                        executeCommand(withSelectedSystemCode = systemContext.systemCode) {
-                            RequestCodeListCommand(idm, Area.ROOT, index)
-                        }
-                    requestCount++
-
-                    if (!requestCodeListResponse.isStatusSuccessful) {
-                        stopReason =
-                            "status ${formatStatus(requestCodeListResponse)} at index $index"
-                        ScanLog.d(
-                            "CardScanService",
-                            "RequestCodeList error at index $index for system $systemCodeHex: ${formatStatus(requestCodeListResponse)}",
-                        )
-                        break
+            for (index in 1..RequestCodeListCommand.MAX_ITERATOR_INDEX) {
+                val requestCodeListResponse =
+                    executeCommand(withSelectedSystemCode = systemContext.systemCode) {
+                        RequestCodeListCommand(idm, Area.ROOT, index)
                     }
+                requestCount++
 
-                    areas.addAll(requestCodeListResponse.areas)
-                    services.addAll(requestCodeListResponse.services)
-
-                    if (!requestCodeListResponse.continueFlag) {
-                        ScanLog.d(
-                            "CardScanService",
-                            "RequestCodeList completed at index $index for system $systemCodeHex, continueFlag=false",
-                        )
-                        break
-                    }
+                if (!requestCodeListResponse.isStatusSuccessful) {
+                    stopReason = "status ${formatStatus(requestCodeListResponse)} at index $index"
+                    ScanLog.d(
+                        "CardScanService",
+                        "RequestCodeList error at index $index for system $systemCodeHex: ${formatStatus(requestCodeListResponse)}",
+                    )
+                    break
                 }
 
-                val nodes = normalizeDiscoveredNodes(areas + services)
-                updatedSystemContexts.add(
-                    systemContext.copy(nodes = nodes, registryPopulatedNodes = emptySet()),
-                )
-                details.add(
-                    "System ${contextIndex + 1} ($systemCodeHex): Request Code List found ${areas.size} area(s), ${services.size} service(s) in $requestCount request(s); $stopReason",
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ScanLog.w(
-                    "CardScanService",
-                    "Request Code List discovery failed for system $systemCodeHex",
-                    e,
-                )
-                updatedSystemContexts.add(systemContext)
-                details.add(
-                    "System ${contextIndex + 1} ($systemCodeHex): Request Code List discovery failed (${e.message ?: e::class.simpleName ?: "Unknown error"})",
-                )
+                areas.addAll(requestCodeListResponse.areas)
+                services.addAll(requestCodeListResponse.services)
+                saveDiscoveredNodes(contextIndex, areas + services)
+
+                if (!requestCodeListResponse.continueFlag) {
+                    ScanLog.d(
+                        "CardScanService",
+                        "RequestCodeList completed at index $index for system $systemCodeHex, continueFlag=false",
+                    )
+                    break
+                }
             }
+
+            saveDiscoveredNodes(contextIndex, areas + services)
+            details.add(
+                "System ${contextIndex + 1} ($systemCodeHex): Request Code List found ${areas.size} area(s), ${services.size} service(s) in $requestCount request(s); $stopReason",
+            )
         }
 
         return NodeDiscoveryResult(
             methodLabel = "Request Code List",
-            systemContexts = updatedSystemContexts,
             details = details,
         )
     }
@@ -382,120 +343,108 @@ internal object DiscoverNodesStep :
 
     private suspend fun ScanSession.discoverNodesWithSearchServiceCode(): NodeDiscoveryResult {
         val details = mutableListOf<String>()
-        val updatedSystemContexts = mutableListOf<SystemScanContext>()
         val systemContexts = ensureNodeDiscoverySystemContexts()
 
         for ((contextIndex, systemContext) in systemContexts.withIndex()) {
             val systemCodeHex = formatSystemCodeLabel(systemContext.systemCode)
 
-            try {
-                val nodes = mutableListOf<Node>()
-                var requestCount = 0
-                var stopReason = "completed"
+            val nodes = mutableListOf<Node>()
+            var requestCount = 0
+            var stopReason = "completed"
 
-                for (index in 0x0000..SearchServiceCodeCommand.MAX_ITERATOR_INDEX) {
-                    val parsedSearchResponse =
-                        executeCommand(withSelectedSystemCode = systemContext.systemCode) {
-                            SearchServiceCodeCommand(idm, index)
-                        }
-                    requestCount++
-
-                    val node = parsedSearchResponse.node
-                    nodes.add(node)
-
-                    if (node is System) {
-                        ScanLog.d(
-                            "CardScanService",
-                            "Found system node at index $index for system $systemCodeHex, stopping iteration",
-                        )
-                        stopReason = "system node at index $index"
-                        break
+            for (index in 0x0000..SearchServiceCodeCommand.MAX_ITERATOR_INDEX) {
+                val parsedSearchResponse =
+                    executeCommand(withSelectedSystemCode = systemContext.systemCode) {
+                        SearchServiceCodeCommand(idm, index)
                     }
-                }
+                requestCount++
 
-                val normalizedNodes = normalizeDiscoveredNodes(nodes)
-                val areaCount = normalizedNodes.filterIsInstance<Area>().size
-                val serviceCount = normalizedNodes.filterIsInstance<Service>().size
-                updatedSystemContexts.add(
-                    systemContext.copy(
-                        nodes = normalizedNodes,
-                        registryPopulatedNodes = emptySet(),
-                    ),
-                )
-                details.add(
-                    "System ${contextIndex + 1} ($systemCodeHex): Search Service Code found $areaCount area(s), $serviceCount service(s) in $requestCount request(s); $stopReason",
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ScanLog.w(
-                    "CardScanService",
-                    "Search Service Code discovery failed for system $systemCodeHex",
-                    e,
-                )
-                updatedSystemContexts.add(systemContext)
-                details.add(
-                    "System ${contextIndex + 1} ($systemCodeHex): Search Service Code discovery failed (${e.message ?: e::class.simpleName ?: "Unknown error"})",
-                )
+                val node = parsedSearchResponse.node
+                nodes.add(node)
+                saveDiscoveredNodes(contextIndex, nodes)
+
+                if (node is System) {
+                    ScanLog.d(
+                        "CardScanService",
+                        "Found system node at index $index for system $systemCodeHex, stopping iteration",
+                    )
+                    stopReason = "system node at index $index"
+                    break
+                }
             }
+
+            val normalizedNodes = normalizeDiscoveredNodes(nodes)
+            val areaCount = normalizedNodes.filterIsInstance<Area>().size
+            val serviceCount = normalizedNodes.filterIsInstance<Service>().size
+            details.add(
+                "System ${contextIndex + 1} ($systemCodeHex): Search Service Code found $areaCount area(s), $serviceCount service(s) in $requestCount request(s); $stopReason",
+            )
         }
 
         return NodeDiscoveryResult(
             methodLabel = "Search Service Code",
-            systemContexts = updatedSystemContexts,
             details = details,
         )
     }
 
+    private fun ScanSession.saveDiscoveredNodes(systemIndex: Int, nodes: List<Node>) =
+        updateSystemContext(systemIndex) {
+            it.copy(
+                nodes = normalizeDiscoveredNodes(nodes),
+                registryPopulatedNodes = emptySet(),
+            )
+        }
+
     private fun ScanSession.applyKnownNodeFallbacks(
-        systemContexts: List<SystemScanContext>,
         force: Boolean,
         details: MutableList<String>,
-    ): Pair<List<SystemScanContext>, Int> {
+    ): Int {
         val requestServiceSupported =
             scanContext.commands.requestService.supported == CommandSupport.SUPPORTED ||
                 scanContext.commands.requestServiceV2.supported == CommandSupport.SUPPORTED
         var fallbackSystems = 0
-        val updatedContexts = systemContexts.map { systemContext ->
-            val fallbackNodes =
-                knownNodesForSystemCode(systemContext.systemCode)
-                    .ifEmpty { normalizeDiscoveredNodes(emptyList()) }
-                    .filter { node ->
-                        requestServiceSupported ||
-                            node is System ||
-                            (node is Service &&
-                                !node.attribute.authenticationRequired &&
-                                !node.attribute.pinRequired &&
-                                (node.attribute.mode == ServiceMode.READ_ONLY ||
-                                    node.attribute.mode == ServiceMode.READ_WRITE))
-                    }
-            val fallbackHasKnownNodes = hasNonStructuralNodes(fallbackNodes)
-            val shouldUseFallback =
-                force ||
-                    systemContext.nodes.isEmpty() ||
-                    (!hasNonStructuralNodes(systemContext.nodes) && fallbackHasKnownNodes)
+        val updatedContexts =
+            scanContext.systemScanContexts.map { systemContext ->
+                val fallbackNodes =
+                    knownNodesForSystemCode(systemContext.systemCode)
+                        .ifEmpty { normalizeDiscoveredNodes(emptyList()) }
+                        .filter { node ->
+                            requestServiceSupported ||
+                                node is System ||
+                                (node is Service &&
+                                    !node.attribute.authenticationRequired &&
+                                    !node.attribute.pinRequired &&
+                                    (node.attribute.mode == ServiceMode.READ_ONLY ||
+                                        node.attribute.mode == ServiceMode.READ_WRITE))
+                        }
+                val fallbackHasKnownNodes = hasNonStructuralNodes(fallbackNodes)
+                val shouldUseFallback =
+                    force ||
+                        systemContext.nodes.isEmpty() ||
+                        (!hasNonStructuralNodes(systemContext.nodes) && fallbackHasKnownNodes)
 
-            if (!shouldUseFallback) {
-                systemContext
-            } else {
-                fallbackSystems++
-                val source =
-                    if (fallbackHasKnownNodes) {
-                        "registry"
-                    } else {
-                        "default structural nodes"
-                    }
-                details.add(
-                    "System ${formatSystemCodeLabel(systemContext.systemCode)}: populated ${fallbackNodes.size} fallback node(s) from $source",
-                )
-                systemContext.copy(
-                    nodes = fallbackNodes,
-                    registryPopulatedNodes = fallbackNodes.toSet(),
-                )
+                if (!shouldUseFallback) {
+                    systemContext
+                } else {
+                    fallbackSystems++
+                    val source =
+                        if (fallbackHasKnownNodes) {
+                            "registry"
+                        } else {
+                            "default structural nodes"
+                        }
+                    details.add(
+                        "System ${formatSystemCodeLabel(systemContext.systemCode)}: populated ${fallbackNodes.size} fallback node(s) from $source",
+                    )
+                    systemContext.copy(
+                        nodes = fallbackNodes,
+                        registryPopulatedNodes = fallbackNodes.toSet(),
+                    )
+                }
             }
-        }
 
-        return updatedContexts to fallbackSystems
+        scanContext = scanContext.copy(systemScanContexts = updatedContexts)
+        return fallbackSystems
     }
 
     private fun ScanSession.knownNodesForSystemCode(systemCode: ByteArray?): List<Node> {

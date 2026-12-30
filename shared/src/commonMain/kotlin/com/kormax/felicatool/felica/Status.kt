@@ -24,6 +24,9 @@ sealed class Status(
     class IllegalBlockListServiceOrder internal constructor(statusFlag1: Byte) :
         Failure(statusFlag1, ILLEGAL_BLOCK_LIST_SERVICE_ORDER.toByte())
 
+    class IllegalServiceType internal constructor(statusFlag1: Byte) :
+        Failure(statusFlag1, ILLEGAL_SERVICE_TYPE.toByte())
+
     class IllegalServiceCodeList internal constructor(statusFlag1: Byte) :
         Failure(statusFlag1, ILLEGAL_SERVICE_CODE_LIST.toByte())
 
@@ -48,6 +51,7 @@ sealed class Status(
         private const val ILLEGAL_NUMBER_OF_SERVICE = 0xA1
         private const val ILLEGAL_NUMBER_OF_BLOCK = 0xA2
         private const val ILLEGAL_BLOCK_LIST_SERVICE_ORDER = 0xA3
+        private const val ILLEGAL_SERVICE_TYPE = 0xA4
         private const val ILLEGAL_SERVICE_CODE_LIST = 0xA6
         private const val ILLEGAL_BLOCK_NUMBER = 0xA8
         private const val AUTHENTICATION_REQUIRED = 0xB1
@@ -62,6 +66,7 @@ sealed class Status(
                 statusCode == ILLEGAL_NUMBER_OF_BLOCK -> IllegalNumberOfBlock(statusFlag1)
                 statusCode == ILLEGAL_BLOCK_LIST_SERVICE_ORDER ->
                     IllegalBlockListServiceOrder(statusFlag1)
+                statusCode == ILLEGAL_SERVICE_TYPE -> IllegalServiceType(statusFlag1)
                 statusCode == ILLEGAL_SERVICE_CODE_LIST -> IllegalServiceCodeList(statusFlag1)
                 statusCode == ILLEGAL_BLOCK_NUMBER -> IllegalBlockNumber(statusFlag1)
                 statusCode == AUTHENTICATION_REQUIRED -> AuthenticationRequired(statusFlag1)
