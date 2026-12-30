@@ -1,19 +1,22 @@
 package com.kormax.felicatool.ui
 
-import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
@@ -37,9 +40,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kormax.felicatool.AppBarMenu
 import com.kormax.felicatool.AppBarMenuGroup
-import com.kormax.felicatool.BuildConfig
 import com.kormax.felicatool.R
 import com.kormax.felicatool.device.*
+import com.kormax.felicatool.device.android.AndroidDeviceInfo
+import com.kormax.felicatool.device.android.BuildInfo
 import com.kormax.felicatool.util.ExportUtils
 import kotlin.math.roundToLong
 
@@ -49,7 +53,8 @@ internal fun AboutScreen(onBackPressed: () -> Unit) {
     BackHandler(onBack = onBackPressed)
     val state by KeystoreCapabilities.measurements.collectAsState()
     val context = LocalContext.current
-    val osaifuKeitai by produceState<OsaifuKeitaiInfo?>(null) { value = OsaifuKeitai.detect() }
+    val info = remember { AndroidDeviceInfo.of(context) }
+    val device by remember { info.detectDevice() }.collectAsState(null)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -61,6 +66,7 @@ internal fun AboutScreen(onBackPressed: () -> Unit) {
                 },
                 actions = {
                     AppBarMenu(icon = Icons.Filled.Share, label = "Share") { dismiss ->
+                        val current = device
                         val profile = (state as? MeasurementState.Ready)?.profile
                         AppBarMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
                             DropdownMenuItem(
@@ -69,12 +75,16 @@ internal fun AboutScreen(onBackPressed: () -> Unit) {
                                     Icon(Icons.Filled.Info, contentDescription = null)
                                 },
                                 shape = MenuDefaults.standaloneItemShape,
-                                enabled = osaifuKeitai != null && profile != null,
+                                enabled = current != null && profile != null,
                                 onClick = {
                                     dismiss()
-                                    val osaifu = osaifuKeitai
-                                    if (osaifu != null && profile != null)
-                                        ExportUtils.shareDeviceInfo(context, osaifu, profile)
+                                    if (current != null && profile != null)
+                                        ExportUtils.shareDeviceInfo(
+                                            context,
+                                            info.app,
+                                            current,
+                                            profile,
+                                        )
                                 },
                             )
                         }
@@ -91,22 +101,23 @@ internal fun AboutScreen(onBackPressed: () -> Unit) {
             item {
                 IdentityCard(
                     "FeliCa Tool",
-                    "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    "Version ${info.app.versionName} (${info.app.versionCode})",
                     R.drawable.ic_launcher_foreground,
                     app = true,
                 )
             }
             item {
                 IdentityCard(
-                    Build.MODEL,
-                    "Android ${Build.VERSION.RELEASE} (API $androidApiVersion)",
+                    info.build.model,
+                    "Android ${info.build.androidVersion} (API $androidApiVersion)",
                     R.drawable.ic_smartphone,
                     detail =
-                        Build.VERSION.SECURITY_PATCH.takeIf { it.isNotBlank() }
+                        info.build.securityPatch
+                            .takeIf { it.isNotBlank() }
                             ?.let { "Security patch $it" },
                 )
             }
-            item { OsaifuKeitaiCard(osaifuKeitai) }
+            item { OsaifuKeitaiCard(device) }
             when (val result = state) {
                 is MeasurementState.Measuring ->
                     item {
@@ -129,7 +140,7 @@ internal fun AboutScreen(onBackPressed: () -> Unit) {
                 is MeasurementState.Ready -> {
                     for (backend in result.profile.backends) {
                         item(backend.backend.name) {
-                            BackendCard(backend, result) {
+                            BackendCard(backend, result, info.build) {
                                 KeystoreCapabilities.refresh(context, backend.backend)
                             }
                         }
@@ -140,6 +151,7 @@ internal fun AboutScreen(onBackPressed: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun IdentityCard(
     title: String,
@@ -147,10 +159,24 @@ private fun IdentityCard(
     icon: Int,
     app: Boolean = false,
     detail: String? = null,
+    loading: Boolean = false,
+    onShowDetails: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     Card(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth()
+            .animateContentSize()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .then(
+                if (onShowDetails == null) Modifier
+                else
+                    Modifier.combinedClickable(
+                        role = Role.Button,
+                        onClickLabel = "Show $title details",
+                        onLongClick = onShowDetails,
+                        onClick = onShowDetails,
+                    ),
+            ),
         shape = MaterialTheme.shapes.extraLarge,
         colors =
             CardDefaults.cardColors(
@@ -167,7 +193,8 @@ private fun IdentityCard(
                 color = if (app) scheme.primary else scheme.secondaryContainer,
             ) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(icon), null, Modifier.size(if (app) 48.dp else 28.dp))
+                    if (loading) LoadingIndicator(Modifier.size(32.dp))
+                    else Icon(painterResource(icon), null, Modifier.size(if (app) 48.dp else 28.dp))
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -187,33 +214,69 @@ private fun IdentityCard(
                     )
                 }
             }
+            if (onShowDetails != null)
+                IconButton(onClick = onShowDetails) {
+                    Icon(Icons.Filled.Info, "Show $title details")
+                }
+        }
+    }
+}
+
+@Composable
+private fun ConfigurationFile(path: String, content: ByteArray?, subtitle: String? = null) {
+    var expanded by rememberSaveable(path) { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(path, style = MaterialTheme.typography.labelLarge)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Icon(
+            if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+            if (expanded) "Hide configuration" else "Show configuration",
+        )
+    }
+    if (expanded) {
+        SelectionContainer {
+            Text(
+                content?.decodeToString() ?: "Not readable",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+            )
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun OsaifuKeitaiCard(info: OsaifuKeitaiInfo?) {
+private fun OsaifuKeitaiCard(device: DeviceInfo?) {
+    val info = device?.osaifuKeitai
     val scheme = MaterialTheme.colorScheme
     val status = info?.status
     var showConfiguration by rememberSaveable { mutableStateOf(false) }
-    val hasConfiguration = !info?.configurationFiles.isNullOrEmpty()
-    val pixel = "${Build.MANUFACTURER} ${Build.MODEL} model code ${OsaifuKeitai.modelCode}"
     val description =
         when (status) {
             null -> "Checking FeliCa configuration"
             OsaifuKeitaiStatus.NO_FELICA_CONFIGURATION ->
                 "FeliCa configuration is missing from device firmware."
-            OsaifuKeitaiStatus.BLOCKED_MODEL_CODE -> "$pixel is not allowed to use Osaifu-Keitai."
+            OsaifuKeitaiStatus.BLOCKED_MODEL_CODE ->
+                "${device.build.manufacturer} ${device.build.model} model code ${device.modelCode} " +
+                    "is not allowed to use Osaifu-Keitai."
             OsaifuKeitaiStatus.SUPPORTED_IN_JAPAN -> "Supported only while in Japan."
             OsaifuKeitaiStatus.SUPPORTED -> null
             OsaifuKeitaiStatus.UNKNOWN -> "Support could not be determined."
         }
     Card(
         Modifier.fillMaxWidth()
+            .animateContentSize()
             .clip(MaterialTheme.shapes.extraLarge)
             .combinedClickable(
-                enabled = hasConfiguration,
+                enabled = info != null,
                 onClick = { showConfiguration = true },
                 onLongClick = { showConfiguration = true },
             ),
@@ -247,34 +310,32 @@ private fun OsaifuKeitaiCard(info: OsaifuKeitaiInfo?) {
                 )
                 val chip =
                     when (status) {
-                        null -> null
+                        null,
+                        OsaifuKeitaiStatus.UNKNOWN ->
+                            scheme.surfaceContainerHighest to scheme.onSurfaceVariant
                         OsaifuKeitaiStatus.NO_FELICA_CONFIGURATION ->
                             scheme.errorContainer to scheme.onErrorContainer
                         OsaifuKeitaiStatus.BLOCKED_MODEL_CODE -> Color(0xFFE64A19) to Color.White
                         OsaifuKeitaiStatus.SUPPORTED_IN_JAPAN ->
                             Color(0xFF81C784) to Color(0xFF0D3B16)
                         OsaifuKeitaiStatus.SUPPORTED -> Color(0xFF188038) to Color.White
-                        OsaifuKeitaiStatus.UNKNOWN ->
-                            scheme.surfaceContainerHighest to scheme.onSurfaceVariant
                     }
-                if (status != null && chip != null) {
-                    Surface(
-                        shape = AssistChipDefaults.shape,
-                        color = chip.first,
-                        contentColor = chip.second,
-                    ) {
-                        Text(
-                            status.label,
-                            Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
+                Surface(
+                    shape = AssistChipDefaults.shape,
+                    color = chip.first,
+                    contentColor = chip.second,
+                ) {
+                    Text(
+                        status?.label ?: "Checking",
+                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
                 description?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
-            if (hasConfiguration) {
+            if (info != null) {
                 IconButton(onClick = { showConfiguration = true }) {
-                    Icon(Icons.Filled.Info, "Show FeliCa configuration")
+                    Icon(Icons.Filled.Info, "Show Osaifu-Keitai configuration")
                 }
             }
         }
@@ -282,34 +343,23 @@ private fun OsaifuKeitaiCard(info: OsaifuKeitaiInfo?) {
     if (showConfiguration && info != null) {
         AlertDialog(
             onDismissRequest = { showConfiguration = false },
-            title = { Text("FeliCa configuration") },
+            title = { Text("Osaifu-Keitai configuration") },
             text = {
                 Column(
                     Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        CapabilityChip(
+                            "Required configuration files present",
+                            if (info.requiredConfigurationFilesPresent) Support.YES else Support.NO,
+                        )
+                    }
                     for ((path, bytes) in info.configurationFiles) {
-                        Surface(
-                            shape = MaterialTheme.shapes.large,
-                            color = scheme.surfaceContainerHigh,
-                        ) {
-                            Column {
-                                Surface(color = scheme.secondaryContainer) {
-                                    Text(
-                                        path,
-                                        Modifier.fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                }
-                                Text(
-                                    bytes?.decodeToString() ?: "Not readable",
-                                    Modifier.padding(12.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                            }
-                        }
+                        ConfigurationFile(path, bytes)
                     }
                 }
             },
@@ -324,6 +374,7 @@ private fun OsaifuKeitaiCard(info: OsaifuKeitaiInfo?) {
 private fun BackendCard(
     report: BackendMeasurement,
     state: MeasurementState.Ready,
+    build: BuildInfo,
     onRefresh: () -> Unit,
 ) {
     var showDetails by rememberSaveable { mutableStateOf(false) }
@@ -410,7 +461,7 @@ private fun BackendCard(
                     if (state.refreshFailed == report.backend) {
                         Text("Couldn’t refresh measurements", color = scheme.error)
                     }
-                    BackendDetails(report)
+                    BackendDetails(report, build)
                     AlgorithmTable(report)
                 }
             },
@@ -427,15 +478,12 @@ private fun BackendCard(
 }
 
 @Composable
-private fun BackendDetails(report: BackendMeasurement) {
+private fun BackendDetails(report: BackendMeasurement, build: BuildInfo) {
     val details =
         buildList<Pair<String, Any>> {
-            if (
-                report.backend == KeystoreBackend.STRONGBOX &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN
-            ) {
-                add("Manufacturer" to Build.STRONGBOX_MANUFACTURER)
-                add("Model" to Build.STRONGBOX_MODEL)
+            if (report.backend == KeystoreBackend.STRONGBOX) {
+                build.strongBoxManufacturer?.let { add("Manufacturer" to it) }
+                build.strongBoxModel?.let { add("Model" to it) }
             }
             if (report.backend == KeystoreBackend.TEE)
                 add("Implementation" to (report.implementation ?: "Unknown"))
@@ -450,6 +498,11 @@ private fun BackendDetails(report: BackendMeasurement) {
                     (report.concurrentOccupancy?.toString() ?: "Unknown"),
             )
         }
+    DetailList(details)
+}
+
+@Composable
+private fun DetailList(details: List<Pair<String, Any>>) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for ((label, value) in details) {
             Row(

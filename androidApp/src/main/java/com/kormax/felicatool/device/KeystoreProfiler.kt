@@ -10,6 +10,7 @@ import android.security.keystore.SecureKeyImportUnavailableException
 import android.security.keystore.StrongBoxUnavailableException
 import android.security.keystore.WrappedKeyEntry
 import android.util.Log
+import com.kormax.felicatool.device.android.SystemProperties
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -113,7 +114,7 @@ internal class KeystoreProfiler(private val pm: PackageManager) {
                 .joinToString(" ")
                 .ifEmpty { null }
         }
-        return systemProperty("ro.hardware.keystore")
+        return SystemProperties["ro.hardware.keystore"]
     }
 
     private fun clearDetectionKeys() {
@@ -438,14 +439,3 @@ internal class KeystoreProfiler(private val pm: PackageManager) {
             }
         }
 }
-
-internal fun systemProperty(name: String): String? =
-    try {
-        val process = ProcessBuilder("/system/bin/getprop", name).start()
-        process.inputStream
-            .bufferedReader()
-            .use { it.readText().trim() }
-            .takeIf { process.waitFor() == 0 && it.isNotEmpty() && it != Build.UNKNOWN }
-    } catch (_: java.io.IOException) {
-        null
-    }

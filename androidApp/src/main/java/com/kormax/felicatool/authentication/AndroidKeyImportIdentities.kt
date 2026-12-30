@@ -15,8 +15,8 @@ import com.kormax.felicatool.device.KeystoreCapabilities
 import com.kormax.felicatool.device.MeasurementState
 import com.kormax.felicatool.device.SecureKeyWrapper
 import com.kormax.felicatool.device.Support
+import com.kormax.felicatool.device.android.SystemProperties
 import com.kormax.felicatool.device.androidApiVersion
-import com.kormax.felicatool.device.systemProperty
 import java.io.ByteArrayOutputStream
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
@@ -405,8 +405,9 @@ internal class AndroidKeyImportIdentities(context: Context) {
         backend: KeystoreBackend,
         measurement: BackendMeasurement?,
         challenge: ByteArray,
-    ) =
-        KeyImportContext(
+    ): KeyImportContext {
+        val properties = SystemProperties.getAll(CONTEXT_PROPERTIES)
+        return KeyImportContext(
             generated = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString(),
             challenge = challenge,
             device =
@@ -417,14 +418,14 @@ internal class AndroidKeyImportIdentities(context: Context) {
                     Build.DEVICE,
                     Build.PRODUCT,
                     Build.HARDWARE,
-                    systemProperty("ro.board.platform"),
+                    properties[BOARD_PLATFORM],
                     Build.SKU.takeIf { it != Build.UNKNOWN },
                     Build.ODM_SKU.takeIf { it != Build.UNKNOWN },
-                    systemProperty("ro.product.odm.manufacturer"),
-                    systemProperty("ro.product.odm.brand"),
-                    systemProperty("ro.product.odm.model"),
-                    systemProperty("ro.product.odm.device"),
-                    systemProperty("ro.product.odm.name"),
+                    properties[ODM_MANUFACTURER],
+                    properties[ODM_BRAND],
+                    properties[ODM_MODEL],
+                    properties[ODM_DEVICE],
+                    properties[ODM_NAME],
                 ),
             soc =
                 KeyImportContext.Soc(Build.SOC_MANUFACTURER, Build.SOC_MODEL).takeIf {
@@ -435,10 +436,10 @@ internal class AndroidKeyImportIdentities(context: Context) {
                     Build.VERSION.RELEASE,
                     androidApiVersion,
                     Build.VERSION.SECURITY_PATCH,
-                    systemProperty("ro.product.first_api_level")?.toIntOrNull(),
-                    systemProperty("ro.vendor.api_level")?.toIntOrNull(),
-                    systemProperty("ro.board.first_api_level")?.toIntOrNull(),
-                    systemProperty("ro.board.api_level")?.toIntOrNull(),
+                    properties[PRODUCT_FIRST_API_LEVEL]?.toIntOrNull(),
+                    properties[VENDOR_API_LEVEL]?.toIntOrNull(),
+                    properties[BOARD_FIRST_API_LEVEL]?.toIntOrNull(),
+                    properties[BOARD_API_LEVEL]?.toIntOrNull(),
                 ),
             keystore =
                 KeyImportContext.Keystore(
@@ -468,6 +469,7 @@ internal class AndroidKeyImportIdentities(context: Context) {
                     app.packageManager.getInstallSourceInfo(app.packageName).installingPackageName,
                 ),
         )
+    }
 
     private fun generations(store: KeyStore, backend: KeystoreBackend): List<Int> {
         val prefix = aliasPrefix(backend)
@@ -494,5 +496,29 @@ internal class AndroidKeyImportIdentities(context: Context) {
         private const val RETAINED_IDENTITIES = 3
         private const val CONTEXTS_PREFERENCES = "key_import_identities"
         private const val DEFAULT_CHALLENGE_BYTES = 16
+
+        private const val BOARD_PLATFORM = "ro.board.platform"
+        private const val ODM_MANUFACTURER = "ro.product.odm.manufacturer"
+        private const val ODM_BRAND = "ro.product.odm.brand"
+        private const val ODM_MODEL = "ro.product.odm.model"
+        private const val ODM_DEVICE = "ro.product.odm.device"
+        private const val ODM_NAME = "ro.product.odm.name"
+        private const val PRODUCT_FIRST_API_LEVEL = "ro.product.first_api_level"
+        private const val VENDOR_API_LEVEL = "ro.vendor.api_level"
+        private const val BOARD_FIRST_API_LEVEL = "ro.board.first_api_level"
+        private const val BOARD_API_LEVEL = "ro.board.api_level"
+        private val CONTEXT_PROPERTIES =
+            listOf(
+                BOARD_PLATFORM,
+                ODM_MANUFACTURER,
+                ODM_BRAND,
+                ODM_MODEL,
+                ODM_DEVICE,
+                ODM_NAME,
+                PRODUCT_FIRST_API_LEVEL,
+                VENDOR_API_LEVEL,
+                BOARD_FIRST_API_LEVEL,
+                BOARD_API_LEVEL,
+            )
     }
 }

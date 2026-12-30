@@ -10,13 +10,15 @@ import android.util.Log
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.kormax.felicatool.BuildConfig
-import com.kormax.felicatool.R
 import com.kormax.felicatool.device.BackendMeasurement
+import com.kormax.felicatool.device.DeviceInfo
 import com.kormax.felicatool.device.ImportMeasurement
 import com.kormax.felicatool.device.KeystoreBackend
 import com.kormax.felicatool.device.KeystoreProfile
-import com.kormax.felicatool.device.OsaifuKeitaiInfo
 import com.kormax.felicatool.device.Support
+import com.kormax.felicatool.device.android.AppInfo
+import com.kormax.felicatool.device.android.BuildInfo
+import com.kormax.felicatool.device.android.NfcAdapterInfo
 import com.kormax.felicatool.felica.*
 import com.kormax.felicatool.service.CardScanContext
 import com.kormax.felicatool.service.CommandCapability
@@ -228,49 +230,51 @@ object ExportUtils {
 
     internal fun shareDeviceInfo(
         context: Context,
-        osaifuKeitai: OsaifuKeitaiInfo,
+        app: AppInfo,
+        device: DeviceInfo,
         profile: KeystoreProfile,
     ) {
+        val build = device.build
         val report =
             JSONObject()
                 .put(
                     "app",
                     JSONObject()
-                        .put("name", context.getString(R.string.app_name))
-                        .put("package_name", context.packageName)
-                        .put("version_name", BuildConfig.VERSION_NAME)
-                        .put("version_code", BuildConfig.VERSION_CODE),
+                        .put("name", app.name)
+                        .put("package_name", app.packageName)
+                        .put("version_name", app.versionName)
+                        .put("version_code", app.versionCode),
                 )
                 .put(
                     "device",
                     JSONObject()
-                        .put("manufacturer", Build.MANUFACTURER)
-                        .put("brand", Build.BRAND)
-                        .put("model", Build.MODEL)
-                        .put("device", Build.DEVICE)
-                        .put("product", Build.PRODUCT)
-                        .put("sku", Build.SKU)
-                        .put("odm_sku", Build.ODM_SKU)
-                        .put("soc_manufacturer", Build.SOC_MANUFACTURER)
-                        .put("soc_model", Build.SOC_MODEL)
-                        .put("android_version", Build.VERSION.RELEASE)
-                        .put("api_level", Build.VERSION.SDK_INT)
-                        .put(
-                            "api_level_minor",
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA)
-                                Build.getMinorSdkVersion(Build.VERSION.SDK_INT_FULL)
-                            else JSONObject.NULL,
-                        )
-                        .put("security_patch", Build.VERSION.SECURITY_PATCH),
+                        .put("manufacturer", build.manufacturer)
+                        .put("brand", build.brand)
+                        .put("model", build.model)
+                        .put("device", build.device)
+                        .put("product", build.product)
+                        .put("sku", build.sku)
+                        .put("odm_sku", build.odmSku)
+                        .put("soc_manufacturer", build.socManufacturer)
+                        .put("soc_model", build.socModel)
+                        .put("android_version", build.androidVersion)
+                        .put("api_level", build.apiLevel)
+                        .put("api_level_minor", build.apiLevelMinor ?: JSONObject.NULL)
+                        .put("security_patch", build.securityPatch),
                 )
+                .put("nfc_adapter", device.nfcAdapter.toReportJson())
                 .put(
                     "osaifu_keitai",
                     JSONObject()
-                        .put("status", osaifuKeitai.status.name.lowercase())
+                        .put("status", device.osaifuKeitai.status.name.lowercase())
+                        .put(
+                            "required_configuration_files_present",
+                            device.osaifuKeitai.requiredConfigurationFilesPresent,
+                        )
                         .put(
                             "configuration_files",
                             JSONArray(
-                                osaifuKeitai.configurationFiles.map { (path, content) ->
+                                device.osaifuKeitai.configurationFiles.map { (path, content) ->
                                     JSONObject()
                                         .put("path", path)
                                         .put(
@@ -288,7 +292,7 @@ object ExportUtils {
                             "levels",
                             JSONObject().apply {
                                 for (level in profile.backends) {
-                                    put(level.backend.name.lowercase(), level.toReportJson())
+                                    put(level.backend.name.lowercase(), level.toReportJson(build))
                                 }
                             },
                         ),
@@ -301,6 +305,16 @@ object ExportUtils {
         }
     }
 
+    private fun NfcAdapterInfo.toReportJson(): JSONObject =
+        JSONObject()
+            .put("secure_nfc", secureNfc ?: JSONObject.NULL)
+            .put("reader_option", readerOption ?: JSONObject.NULL)
+            .put("observe_mode", observeMode ?: JSONObject.NULL)
+            .put("tag_intent_app_preference", tagIntentAppPreference ?: JSONObject.NULL)
+            .put("power_saving_mode", powerSavingMode ?: JSONObject.NULL)
+            .put("exit_frames", exitFrames ?: JSONObject.NULL)
+            .put("reader_mode_annotation", readerModeAnnotation ?: JSONObject.NULL)
+
     private val Support.jsonValue: Any
         get() =
             when (this) {
@@ -309,15 +323,12 @@ object ExportUtils {
                 Support.INCONCLUSIVE -> JSONObject.NULL
             }
 
-    private fun BackendMeasurement.toReportJson(): JSONObject =
+    private fun BackendMeasurement.toReportJson(build: BuildInfo): JSONObject =
         JSONObject()
             .apply {
-                if (
-                    backend == KeystoreBackend.STRONGBOX &&
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN
-                ) {
-                    put("manufacturer", Build.STRONGBOX_MANUFACTURER)
-                    put("model", Build.STRONGBOX_MODEL)
+                if (backend == KeystoreBackend.STRONGBOX) {
+                    build.strongBoxManufacturer?.let { put("manufacturer", it) }
+                    build.strongBoxModel?.let { put("model", it) }
                 }
             }
             .put("implementation", implementation ?: JSONObject.NULL)
