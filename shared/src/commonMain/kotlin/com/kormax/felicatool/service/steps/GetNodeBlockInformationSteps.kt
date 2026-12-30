@@ -50,7 +50,7 @@ internal object GetNodeBlockInformationStep :
                         "Request Block Information is unavailable; cannot read block counts",
                     )
             }
-        val allNodes = scanContext.systemScanContexts.flatMap { it.nodes }
+        val allNodes = scanContext.regularSystemContexts.flatMap { it.nodes }
 
         if (allNodes.isEmpty()) {
             throw StepSkipped(
@@ -62,6 +62,7 @@ internal object GetNodeBlockInformationStep :
         var totalBlockCountsRetrieved = 0
 
         for ((contextIndex, systemContext) in scanContext.systemScanContexts.withIndex()) {
+            if (scanContext.isReduced(systemContext.systemCode)) continue
             val nodes = systemContext.nodes
             val systemCodeHex = systemContext.systemCode?.toHexString() ?: "unknown"
 
@@ -99,7 +100,7 @@ internal object GetNodeBlockInformationStep :
         val expandedResult = buildString {
             appendLine("Get Node Block Information Results:")
             appendLine("Method: ${method.label}")
-            appendLine("Processed ${scanContext.systemScanContexts.size} system(s)")
+            appendLine("Processed ${scanContext.regularSystemContexts.size} system(s)")
             appendLine("Total nodes processed: ${allNodes.size}")
             appendLine()
 

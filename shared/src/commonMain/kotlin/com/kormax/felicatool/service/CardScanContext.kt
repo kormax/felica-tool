@@ -18,6 +18,13 @@ import com.kormax.felicatool.felica.ValueLimitedPurseServiceProperty
 import com.kormax.felicatool.service.logging.CommunicationLogEntry
 import com.kormax.felicatool.ui.CardScanStep
 
+private val REDUCED_SYSTEM_CODES =
+    listOf(
+        byteArrayOf(0x12.toByte(), 0xFC.toByte()),
+        byteArrayOf(0x88.toByte(), 0xB4.toByte()),
+        byteArrayOf(0x95.toByte(), 0x7A.toByte()),
+    )
+
 /** Context class to store discovered card data across multiple scan steps. */
 data class CardScanContext(
     val systemScanContexts: List<SystemScanContext> = emptyList(),
@@ -37,6 +44,16 @@ data class CardScanContext(
     /** Step during which the scan was stopped, or null if all steps ran. */
     val interruptedStep: CardScanStep? = null,
 ) {
+    val regularSystemContexts: List<SystemScanContext>
+        get() = systemScanContexts.filterNot { isReduced(it.systemCode) }
+
+    /** Whether the system supports fewer commands than the other systems on the card. */
+    fun isReduced(systemCode: ByteArray?): Boolean =
+        systemCode != null &&
+            commands.requestSystemCode.supported == CommandSupport.SUPPORTED &&
+            REDUCED_SYSTEM_CODES.containsBytes(systemCode) &&
+            !discoveredSystemCodes.containsBytes(systemCode)
+
     inline fun withCommands(
         transform: CommandCapabilities.() -> CommandCapabilities,
     ): CardScanContext = copy(commands = commands.transform())

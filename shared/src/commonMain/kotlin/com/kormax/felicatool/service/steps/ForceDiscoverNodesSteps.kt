@@ -45,6 +45,7 @@ internal object ForceDiscoverNodesStep :
 
         // Process each system context
         for ((contextIndex, systemContext) in scanContext.systemScanContexts.withIndex()) {
+            if (scanContext.isReduced(systemContext.systemCode)) continue
             if (useReadWithoutEncryption) {
                 val services =
                     discoverNodesWithReadWithoutEncryption(systemContext) { service ->

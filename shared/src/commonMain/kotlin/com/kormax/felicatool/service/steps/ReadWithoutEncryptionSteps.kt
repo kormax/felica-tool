@@ -112,12 +112,12 @@ internal fun Service.readTestScore(): Int {
 private fun CardScanContext.findReadWithoutEncryptionTestTarget(
     allowAuthenticationRequiredFallback: Boolean = false,
 ): ReadWithoutEncryptionTestTarget {
-    systemScanContexts
+    regularSystemContexts
         .firstOrNull { AnonymousService in it.nodes }
         ?.let {
             return ReadWithoutEncryptionTestTarget(it, AnonymousService, 0)
         }
-    val allServices = systemScanContexts.flatMap { context ->
+    val allServices = regularSystemContexts.flatMap { context ->
         context.nodes.filterIsInstance<Service>()
     }
     if (allServices.isEmpty()) {
@@ -135,11 +135,11 @@ private fun CardScanContext.findReadWithoutEncryptionTestTarget(
 
     val bestSystemContext =
         if (useAuthenticationRequiredFallback) {
-            systemScanContexts.maxByOrNull { systemContext ->
+            regularSystemContexts.maxByOrNull { systemContext ->
                 systemContext.nodes.filterIsInstance<Service>().size
             }
         } else {
-            systemScanContexts.maxByOrNull { systemContext ->
+            regularSystemContexts.maxByOrNull { systemContext ->
                 systemContext.nodes.filterIsInstance<Service>().count { service ->
                     !service.attribute.authenticationRequired
                 }
@@ -179,7 +179,7 @@ private fun CardScanContext.findReadWithoutEncryptionTestTarget(
 private fun CardScanContext.findReadWithoutEncryptionUnusedInvalidServiceTarget():
     ReadWithoutEncryptionUnusedInvalidServiceTarget {
     val systemsByPreference =
-        systemScanContexts.sortedWith(
+        regularSystemContexts.sortedWith(
             compareByDescending<SystemScanContext> { systemContext ->
                     systemContext.nodes
                         .filterIsInstance<Service>()
@@ -379,7 +379,7 @@ internal object ReadWithoutEncryptionDetermineExtendedBlockListElementSupportedS
 
     override suspend fun ScanSession.perform(): StepOutput {
         val (systemContext, service) =
-            scanContext.systemScanContexts.firstNotNullOfOrNull { context ->
+            scanContext.regularSystemContexts.firstNotNullOfOrNull { context ->
                 context.nodes
                     .filterIsInstance<Service>()
                     .firstOrNull {

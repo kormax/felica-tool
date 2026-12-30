@@ -53,7 +53,11 @@ internal object ReadBlocksWithoutEncryptionStep :
                         maxServicesPerRequest =
                             scanContext.commands.readWithoutEncryption.maxServicesPerRequest ?: 16,
                         errorLocationIndication =
-                            scanContext.commands.readWithoutEncryption.errorLocationIndication,
+                            if (scanContext.isReduced(systemContext.systemCode)) {
+                                ErrorLocationIndication.UNKNOWN
+                            } else {
+                                scanContext.commands.readWithoutEncryption.errorLocationIndication
+                            },
                     )
                     .read(
                         servicesWithoutAuth,

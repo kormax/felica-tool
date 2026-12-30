@@ -86,7 +86,7 @@ internal object GetSystemStatusesStep :
         context.commands.getSystemStatus.supported
 
     override suspend fun ScanSession.perform(): StepOutput {
-        if (scanContext.systemScanContexts.isEmpty()) {
+        if (scanContext.regularSystemContexts.isEmpty()) {
             throw StepPreconditionNotMet(
                 "No systems have been discovered. Please run system discovery first.",
             )
@@ -96,6 +96,7 @@ internal object GetSystemStatusesStep :
 
         // Process each system context separately
         for ((contextIndex, systemContext) in scanContext.systemScanContexts.withIndex()) {
+            if (scanContext.isReduced(systemContext.systemCode)) continue
             val systemCodeHex = systemContext.systemCode?.toHexString()?.uppercase() ?: "unknown"
 
             val getSystemStatusResponse =
@@ -132,7 +133,7 @@ internal object GetSystemStatusesStep :
         return StepOutput(
             buildString {
                 appendLine("System Statuses:")
-                appendLine("Processed ${scanContext.systemScanContexts.size} system(s)")
+                appendLine("Processed ${scanContext.regularSystemContexts.size} system(s)")
                 appendLine()
                 results.forEach { result -> appendLine(result) }
             }

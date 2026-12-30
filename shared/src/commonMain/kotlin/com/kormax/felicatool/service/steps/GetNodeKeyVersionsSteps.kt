@@ -30,7 +30,7 @@ internal object GetNodeKeyVersionsStep :
     }
 
     private suspend fun ScanSession.requestServiceKeyVersions(): StepOutput {
-        val allDiscoveredNodes = scanContext.systemScanContexts.flatMap { it.nodes }
+        val allDiscoveredNodes = scanContext.regularSystemContexts.flatMap { it.nodes }
         val areas = allDiscoveredNodes.filterIsInstance<Area>()
         val services = allDiscoveredNodes.filterIsInstance<Service>()
         val systems = allDiscoveredNodes.filterIsInstance<System>()
@@ -47,6 +47,7 @@ internal object GetNodeKeyVersionsStep :
 
         // Process each system context separately
         for ((contextIndex, systemContext) in scanContext.systemScanContexts.withIndex()) {
+            if (scanContext.isReduced(systemContext.systemCode)) continue
             val systemNodes = systemContext.nodes
             val nodeKeyVersionsMap = mutableMapOf<Node, KeyVersion>()
 
@@ -98,7 +99,7 @@ internal object GetNodeKeyVersionsStep :
 
         // Return summary with key version details
         val collapsedSummary =
-            "Got node key versions for ${areas.size} areas, ${services.size} services across ${scanContext.systemScanContexts.size} system(s)"
+            "Got node key versions for ${areas.size} areas, ${services.size} services across ${scanContext.regularSystemContexts.size} system(s)"
         val expandedResult =
             if (keyVersionResults.isNotEmpty()) {
                 collapsedSummary + "\n" + keyVersionResults.joinToString("\n")
@@ -110,7 +111,7 @@ internal object GetNodeKeyVersionsStep :
     }
 
     private suspend fun ScanSession.requestServiceV2KeyVersions(): StepOutput {
-        val allDiscoveredNodes = scanContext.systemScanContexts.flatMap { it.nodes }
+        val allDiscoveredNodes = scanContext.regularSystemContexts.flatMap { it.nodes }
         val areas = allDiscoveredNodes.filterIsInstance<Area>()
         val services = allDiscoveredNodes.filterIsInstance<Service>()
         val systems = allDiscoveredNodes.filterIsInstance<System>()
@@ -128,6 +129,7 @@ internal object GetNodeKeyVersionsStep :
 
         // Process each system context separately
         for ((contextIndex, systemContext) in scanContext.systemScanContexts.withIndex()) {
+            if (scanContext.isReduced(systemContext.systemCode)) continue
             val nodes = systemContext.nodes
             val nodeAesKeyVersionsMap = mutableMapOf<Node, KeyVersion>()
             val nodeDesKeyVersionsMap = mutableMapOf<Node, KeyVersion>()
@@ -224,7 +226,7 @@ internal object GetNodeKeyVersionsStep :
 
         // Return summary with key version details
         val collapsedSummary =
-            "Got enhanced node key versions for ${areas.size} areas, ${services.size} services across ${scanContext.systemScanContexts.size} system(s)"
+            "Got enhanced node key versions for ${areas.size} areas, ${services.size} services across ${scanContext.regularSystemContexts.size} system(s)"
         val expandedResult =
             if (keyVersionResults.isNotEmpty()) {
                 collapsedSummary + "\n" + keyVersionResults.joinToString("\n")

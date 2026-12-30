@@ -203,7 +203,11 @@ internal object DiscoverNodesStep :
                 !searchServiceCodeSupported &&
                 !readWithoutEncryptionSupported
         val fallbackSystems =
-            if (fallbackAllowed) applyKnownNodeFallbacks(force = true, details = details) else 0
+            applyKnownNodeFallbacks(
+                force = fallbackAllowed,
+                onlyReduced = !fallbackAllowed,
+                details = details,
+            )
 
         val finalSystemContexts = scanContext.systemScanContexts
         val allDiscoveredNodes = finalSystemContexts.flatMap { it.nodes }
@@ -284,6 +288,7 @@ internal object DiscoverNodesStep :
         val systemContexts = ensureNodeDiscoverySystemContexts()
 
         for ((contextIndex, systemContext) in systemContexts.withIndex()) {
+            if (scanContext.isReduced(systemContext.systemCode)) continue
             val systemCodeHex = formatSystemCodeLabel(systemContext.systemCode)
 
             val areas = mutableListOf<Area>()
@@ -348,6 +353,7 @@ internal object DiscoverNodesStep :
         val systemContexts = ensureNodeDiscoverySystemContexts()
 
         for ((contextIndex, systemContext) in systemContexts.withIndex()) {
+            if (scanContext.isReduced(systemContext.systemCode)) continue
             val systemCodeHex = formatSystemCodeLabel(systemContext.systemCode)
 
             val nodes = mutableListOf<Node>()
@@ -399,6 +405,7 @@ internal object DiscoverNodesStep :
 
     private fun ScanSession.applyKnownNodeFallbacks(
         force: Boolean,
+        onlyReduced: Boolean = false,
         details: MutableList<String>,
     ): Int {
         val requestServiceSupported =
@@ -407,11 +414,15 @@ internal object DiscoverNodesStep :
         var fallbackSystems = 0
         val updatedContexts =
             scanContext.systemScanContexts.map { systemContext ->
+                if (onlyReduced && !scanContext.isReduced(systemContext.systemCode)) {
+                    return@map systemContext
+                }
                 val fallbackNodes =
                     knownNodesForSystemCode(systemContext.systemCode)
                         .ifEmpty { normalizeDiscoveredNodes(emptyList()) }
                         .filter { node ->
-                            requestServiceSupported ||
+                            (requestServiceSupported &&
+                                !scanContext.isReduced(systemContext.systemCode)) ||
                                 node is System ||
                                 (node is Service &&
                                     !node.attribute.authenticationRequired &&

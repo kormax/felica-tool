@@ -165,7 +165,7 @@ internal object GetNodePropertyStep :
             throw StepSkipped("Get Node Property is unavailable; cannot read node properties")
         }
 
-        val allDiscoveredNodes = scanContext.systemScanContexts.flatMap { it.nodes }
+        val allDiscoveredNodes = scanContext.regularSystemContexts.flatMap { it.nodes }
         if (allDiscoveredNodes.isEmpty()) {
             throw StepPreconditionNotMet(
                 "No nodes discovered. Get Node Property requires discovered nodes from Discover Nodes step.",
@@ -177,6 +177,7 @@ internal object GetNodePropertyStep :
         var totalEnabledProperties = 0
 
         for ((contextIndex, systemContext) in scanContext.systemScanContexts.withIndex()) {
+            if (scanContext.isReduced(systemContext.systemCode)) continue
             val discoveredNodes = systemContext.nodes
             val systemCodeHex = systemContext.systemCode?.toHexString() ?: "unknown"
             val valueLimitedPurseProperties =
@@ -224,7 +225,7 @@ internal object GetNodePropertyStep :
         val expandedResult = buildString {
             appendLine("Get Node Property Results:")
             appendLine("Properties: ${propertyRequests.joinToString { it.label }}")
-            appendLine("Processed ${scanContext.systemScanContexts.size} system(s)")
+            appendLine("Processed ${scanContext.regularSystemContexts.size} system(s)")
             appendLine()
             results.forEachIndexed { index, result ->
                 appendLine(result.trimEnd())

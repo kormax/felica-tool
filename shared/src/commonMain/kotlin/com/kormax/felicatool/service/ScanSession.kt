@@ -643,8 +643,11 @@ internal constructor(
 
     private fun shouldSelectSystemCode(systemCode: ByteArray): Boolean {
         val currentSystemCode = activeTarget.systemCode ?: return true
-        return !systemCode.sameBytes(SYSTEM_CODE_WILDCARD) &&
+        return if (systemCode.sameBytes(SYSTEM_CODE_WILDCARD)) {
+            scanContext.isReduced(currentSystemCode)
+        } else {
             !currentSystemCode.contentEquals(systemCode)
+        }
     }
 
     suspend fun recoverMode0(systemCode: ByteArray?, idm: ByteArray?) {
@@ -718,9 +721,12 @@ internal constructor(
         var attempt = 1
         while (attempt <= maxAttempts) {
             ensureActiveTargetAvailable()
+            val isReduced = scanContext.isReduced(activeTarget.systemCode)
             try {
                 if (
-                    scanContext.commands.requestResponse.supported == CommandSupport.SUPPORTED &&
+                    !isReduced &&
+                        scanContext.commands.requestResponse.supported ==
+                            CommandSupport.SUPPORTED &&
                         // On devices with ST chips, IC 24 seems to struggle with request response
                         pmm.icType != 0x24.toByte()
                 ) {
@@ -733,7 +739,10 @@ internal constructor(
                     return
                 }
 
-                if (scanContext.commands.requestService.supported == CommandSupport.SUPPORTED) {
+                if (
+                    !isReduced &&
+                        scanContext.commands.requestService.supported == CommandSupport.SUPPORTED
+                ) {
                     val probeService = Service(0, ServiceAttribute.RandomRoWithoutKey)
                     transceive(RequestServiceCommand(activeTarget.idm, arrayOf(probeService.code)))
                     return

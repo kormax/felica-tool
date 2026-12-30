@@ -18,7 +18,7 @@ private data class WritableBlockProbeTarget(
 )
 
 private fun CardScanContext.findWritableBlockProbeTarget(): WritableBlockProbeTarget {
-    val allDiscoveredNodes = systemScanContexts.flatMap { it.nodes }
+    val allDiscoveredNodes = regularSystemContexts.flatMap { it.nodes }
     val allServices = allDiscoveredNodes.filterIsInstance<Service>()
 
     if (allServices.isEmpty()) {
@@ -46,7 +46,7 @@ private fun CardScanContext.findWritableBlockProbeTarget(): WritableBlockProbeTa
 
     for (service in writableServices) {
         val systemContext =
-            systemScanContexts.find { context -> context.nodes.contains(service) } ?: continue
+            regularSystemContexts.find { context -> context.nodes.contains(service) } ?: continue
         val isProtectedSystem =
             systemContext.systemCode?.contentEquals(FELICA_LITE_SYSTEM_CODE) == true ||
                 systemContext.systemCode?.contentEquals(NDEF_SYSTEM_CODE) == true

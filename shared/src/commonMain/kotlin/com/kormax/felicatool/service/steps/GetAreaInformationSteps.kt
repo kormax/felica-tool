@@ -11,7 +11,7 @@ private data class GetAreaInformationTestTarget(
 
 private fun CardScanContext.findGetAreaInformationTestTarget(): GetAreaInformationTestTarget {
     val systemContext =
-        systemScanContexts.firstOrNull { context -> context.nodes.any { node -> node is Area } }
+        regularSystemContexts.firstOrNull { context -> context.nodes.any { node -> node is Area } }
             ?: throw StepSkipped(
                 "No areas discovered. Get Area Information requires discovered areas from Discover Nodes step.",
             )
@@ -112,7 +112,8 @@ internal object GetAreaInformationStep :
         context.commands.getAreaInformation.supported
 
     override suspend fun ScanSession.perform(): StepOutput {
-        val allAreas = scanContext.systemScanContexts.flatMap { it.nodes.filterIsInstance<Area>() }
+        val allAreas =
+            scanContext.regularSystemContexts.flatMap { it.nodes.filterIsInstance<Area>() }
 
         if (allAreas.isEmpty()) {
             throw StepSkipped(
@@ -126,6 +127,7 @@ internal object GetAreaInformationStep :
 
         // Process areas in batches across all system contexts
         for ((contextIndex, systemContext) in scanContext.systemScanContexts.withIndex()) {
+            if (scanContext.isReduced(systemContext.systemCode)) continue
             val systemAreas = systemContext.nodes.filterIsInstance<Area>()
             if (systemAreas.isEmpty()) {
                 continue
@@ -206,7 +208,7 @@ internal object GetAreaInformationStep :
         }
 
         val collapsedResult =
-            "Got area information for $totalSuccessful/$totalTested area(s) across ${scanContext.systemScanContexts.size} system(s)"
+            "Got area information for $totalSuccessful/$totalTested area(s) across ${scanContext.regularSystemContexts.size} system(s)"
         val expandedResult = buildString {
             appendLine(
                 "Get Area Information Results: $totalSuccessful/$totalTested areas returned data",

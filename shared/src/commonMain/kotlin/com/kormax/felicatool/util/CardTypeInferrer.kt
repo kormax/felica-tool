@@ -321,7 +321,9 @@ object CardTypeInferrer {
             system == data.system &&
                 node.type == NodeDefinitionType.SERVICE &&
                 node.code.uppercase() == data.code &&
-                (node.parent == null || node.parent.uppercase() == data.parent)
+                (node.parent == null ||
+                    data.parent == null ||
+                    node.parent.uppercase() == data.parent)
     }
 
     private data class NodeKey(
@@ -334,7 +336,7 @@ object CardTypeInferrer {
             system == observed.system &&
                 type == observed.type &&
                 code == observed.code &&
-                (parent == null || parent == observed.parent)
+                (parent == null || observed.parent == null || parent == observed.parent)
     }
 
     private data class ServiceData(
