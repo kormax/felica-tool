@@ -15,6 +15,7 @@ import com.kormax.felicatool.device.DeviceInfo
 import com.kormax.felicatool.device.ImportMeasurement
 import com.kormax.felicatool.device.KeystoreBackend
 import com.kormax.felicatool.device.KeystoreProfile
+import com.kormax.felicatool.device.NfcServicePackage
 import com.kormax.felicatool.device.Support
 import com.kormax.felicatool.device.android.AppInfo
 import com.kormax.felicatool.device.android.BuildInfo
@@ -264,6 +265,15 @@ object ExportUtils {
                 )
                 .put("nfc_adapter", device.nfcAdapter.toReportJson())
                 .put(
+                    "nfc_service",
+                    JSONObject()
+                        .put("active", device.nfcService.active?.packageName ?: JSONObject.NULL)
+                        .put(
+                            "packages",
+                            JSONArray(device.nfcService.packages.map { it.toReportJson() }),
+                        ),
+                )
+                .put(
                     "osaifu_keitai",
                     JSONObject()
                         .put("status", device.osaifuKeitai.status.name.lowercase())
@@ -304,6 +314,23 @@ object ExportUtils {
             Toast.makeText(context, "Couldn’t share device info", Toast.LENGTH_SHORT).show()
         }
     }
+
+    private fun NfcServicePackage.toReportJson(): JSONObject =
+        JSONObject()
+            .put("package_name", packageName)
+            .put("version_name", versionName ?: JSONObject.NULL)
+            .put("version_code", versionCode)
+            .put("persistent", persistent)
+            .put(
+                "module",
+                module?.let {
+                    JSONObject()
+                        .put("package_name", it.packageName)
+                        .put("version_code", it.versionCode)
+                        .put("mainline", it.mainline)
+                        .put("updated", it.updated)
+                } ?: JSONObject.NULL,
+            )
 
     private fun NfcAdapterInfo.toReportJson(): JSONObject =
         JSONObject()

@@ -117,6 +117,7 @@ internal fun AboutScreen(onBackPressed: () -> Unit) {
                             ?.let { "Security patch $it" },
                 )
             }
+            item { NfcServiceCard(device?.nfcService) }
             item { OsaifuKeitaiCard(device) }
             when (val result = state) {
                 is MeasurementState.Measuring ->
@@ -220,6 +221,91 @@ private fun IdentityCard(
                 }
         }
     }
+}
+
+@Composable
+private fun DetailsCard(
+    title: String,
+    subtitle: String,
+    icon: Int,
+    detail: String?,
+    loading: Boolean,
+    details: (@Composable ColumnScope.() -> Unit)?,
+) {
+    var showDetails by rememberSaveable { mutableStateOf(false) }
+    IdentityCard(
+        title,
+        subtitle,
+        icon,
+        detail = detail,
+        loading = loading,
+        onShowDetails = if (details == null) null else ({ showDetails = true }),
+    )
+    if (showDetails && details != null) {
+        AlertDialog(
+            onDismissRequest = { showDetails = false },
+            title = { Text(title) },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    content = details,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showDetails = false }) { Text("Close") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun NfcServiceCard(info: NfcServiceInfo?) {
+    val active = info?.active
+    val packages = active?.let(::listOf) ?: info?.packages.orEmpty()
+    DetailsCard(
+        "NFC service",
+        when {
+            info == null -> "Checking"
+            active == null -> "Unknown"
+            else -> "${active.variant.label}, ${active.versionName ?: active.versionCode}"
+        },
+        R.drawable.ic_extension,
+        detail =
+            when {
+                // Keep the same line height during loading.
+                info == null -> ""
+                active == null -> null
+                active.module == null -> "System app"
+                else -> "${active.module.type} module ${active.module.versionCode}"
+            },
+        loading = info == null,
+        details =
+            if (packages.isEmpty()) null
+            else {
+                { for (servicePackage in packages) NfcServiceDetails(servicePackage) }
+            },
+    )
+}
+
+@Composable
+private fun NfcServiceDetails(servicePackage: NfcServicePackage) {
+    DetailList(
+        buildList {
+            add("Package" to servicePackage.packageName)
+            add(
+                "Version" to
+                    listOfNotNull(servicePackage.versionName, "(${servicePackage.versionCode})")
+                        .joinToString(" "),
+            )
+            servicePackage.module?.let { module ->
+                add("Module" to module.packageName)
+                add("Type" to module.type)
+                add("Module version" to module.versionCode)
+                add("Updated" to if (module.updated) Support.YES else Support.NO)
+            }
+        },
+    )
 }
 
 @Composable

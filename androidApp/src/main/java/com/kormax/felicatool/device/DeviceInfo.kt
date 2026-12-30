@@ -15,5 +15,6 @@ internal data class DeviceInfo(
     val build: BuildInfo,
     val modelCode: String?,
     val nfcAdapter: NfcAdapterInfo,
+    val nfcService: NfcServiceInfo,
     val osaifuKeitai: OsaifuKeitaiInfo,
 )
