@@ -33,7 +33,7 @@ This application enables users to:
   * Issuer information (issuance date, card serial number) for supported issuers.
 * Authenticate to systems using DES keys from authentication providers, and read services that require authentication;
 * Import keys securely, using attested import identities and wrapped or encrypted key files that only the device's secure hardware can unpack;
-* View current device capabilities, including the NFC service, Secure Element, Osaifu-Keitai presence and Android Keystore support (TEE, StrongBox).
+* View current device capabilities, including the NFC service and controller, Secure Element, Osaifu-Keitai presence and Android Keystore support (TEE, StrongBox).
 
 
 # Requirements

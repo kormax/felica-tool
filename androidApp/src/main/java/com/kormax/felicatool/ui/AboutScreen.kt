@@ -118,6 +118,7 @@ internal fun AboutScreen(onBackPressed: () -> Unit) {
                 )
             }
             item { NfcServiceCard(device?.nfcService) }
+            item { NfcControllerCard(device?.nfcController) }
             item { SecureElementCard(device?.secureElements) }
             item { OsaifuKeitaiCard(device) }
             when (val result = state) {
@@ -307,6 +308,50 @@ private fun NfcServiceDetails(servicePackage: NfcServicePackage) {
             }
         },
     )
+}
+
+@Composable
+private fun NfcControllerCard(info: NfcControllerInfo?) {
+    val loading = info?.isComplete != true
+    val model = info?.models?.joinToString("/")?.ifEmpty { null }
+    val identity = listOfNotNull(info?.manufacturer?.label, model)
+    DetailsCard(
+        "NFC controller",
+        when {
+            loading -> "Checking"
+            identity.isEmpty() -> "Unknown"
+            else -> identity.joinToString(", ")
+        },
+        R.drawable.ic_nfc,
+        detail = info?.firmwareVersion?.let { "Firmware $it" },
+        loading = loading,
+        details =
+            if (loading || info.configurations.isEmpty()) null
+            else {
+                { NfcControllerDetails(info) }
+            },
+    )
+}
+
+@Composable
+private fun NfcControllerDetails(info: NfcControllerInfo) {
+    DetailList(
+        listOf(
+            "Manufacturer" to (info.manufacturer?.label ?: "Unknown"),
+            "Model" to info.models.joinToString("/").ifEmpty { "Unknown" },
+            "Firmware version" to (info.firmwareVersion ?: "Unknown"),
+        ),
+    )
+    for (configuration in info.configurations) {
+        Column {
+            ConfigurationFile(
+                configuration.path,
+                configuration.content,
+                subtitle =
+                    configuration.firmwareFile?.let { "Firmware file $it" } ?: "No firmware file",
+            )
+        }
+    }
 }
 
 @Composable

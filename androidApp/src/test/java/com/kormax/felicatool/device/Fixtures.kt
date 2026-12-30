@@ -9,7 +9,11 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 
+private val FIRMWARE_KEYS = listOf("STNFC_FW_BIN_NAME", "NXP_FW_NAME", "FW_FILE_NAME")
+
+internal const val SAMSUNG_FIRMWARE = "nfc.fw.ver"
 internal const val SAMSUNG_SECURE_ELEMENT = "nfc.product.support.ese"
+internal const val SAMSUNG_SECURE_ELEMENT_SOFTWARE = "ro.security.ese.cosname"
 
 internal fun buildInfo(manufacturer: String = "Sony", model: String = "", sku: String = "") =
     BuildInfo(
@@ -30,9 +34,21 @@ internal fun buildInfo(manufacturer: String = "Sony", model: String = "", sku: S
         securityPatch = "",
     )
 
+internal fun nfcConfiguration(firmwareFile: String?, name: String = "libnfc-hal-st.conf") =
+    NfcControllerConfiguration(
+        "/vendor/etc/$name",
+        firmwareFile
+            ?.let { file -> FIRMWARE_KEYS.joinToString("\n") { "$it=\"$file\"" } }
+            ?.encodeToByteArray(),
+    )
+
+internal fun nfcControllerInfo(configurations: List<NfcControllerConfiguration>) =
+    deviceInfo(configurations = configurations).nfcController
+
 internal fun deviceInfo(
     manufacturer: String = "Sony",
     properties: Map<String, String> = emptyMap(),
+    configurations: List<NfcControllerConfiguration> = emptyList(),
     secureElementAccessible: Boolean = true,
     atr: String? = null,
     felicaConfiguration: String? = null,
@@ -42,6 +58,7 @@ internal fun deviceInfo(
         fakeAndroid(
             buildInfo(manufacturer),
             properties,
+            configurations,
             secureElementAccessible,
             felicaConfiguration,
             flowOf(OmapiInfo.Available(listOf(reader))),
@@ -52,6 +69,7 @@ internal fun deviceInfo(
 internal fun fakeAndroid(
     build: BuildInfo = buildInfo(),
     properties: Map<String, String> = emptyMap(),
+    configurations: List<NfcControllerConfiguration> = emptyList(),
     eseDeclared: Boolean = true,
     felicaConfiguration: String? = null,
     states: Flow<OmapiInfo> = flowOf(OmapiInfo.Unavailable),
@@ -59,6 +77,10 @@ internal fun fakeAndroid(
 ): AndroidDeviceInfo {
     val contents = buildMap {
         putAll(extraFiles)
+        configurations.forEachIndexed { index, file ->
+            val path = if (file.path in this) "${file.path}_$index" else file.path
+            put(path, file.content)
+        }
         if (felicaConfiguration != null)
             put("/vendor/etc/felica/common.cfg", felicaConfiguration.encodeToByteArray())
     }

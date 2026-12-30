@@ -15,6 +15,7 @@ import com.kormax.felicatool.device.DeviceInfo
 import com.kormax.felicatool.device.ImportMeasurement
 import com.kormax.felicatool.device.KeystoreBackend
 import com.kormax.felicatool.device.KeystoreProfile
+import com.kormax.felicatool.device.NfcControllerInfo
 import com.kormax.felicatool.device.NfcServicePackage
 import com.kormax.felicatool.device.SecureElementInfo
 import com.kormax.felicatool.device.SecureElementsInfo
@@ -275,6 +276,7 @@ object ExportUtils {
                             JSONArray(device.nfcService.packages.map { it.toReportJson() }),
                         ),
                 )
+                .put("nfc_controller", device.nfcController.toReportJson())
                 .put("secure_element", device.secureElements.toReportJson())
                 .put(
                     "osaifu_keitai",
@@ -352,6 +354,22 @@ object ExportUtils {
             .put("power_saving_mode", powerSavingMode ?: JSONObject.NULL)
             .put("exit_frames", exitFrames ?: JSONObject.NULL)
             .put("reader_mode_annotation", readerModeAnnotation ?: JSONObject.NULL)
+
+    private fun NfcControllerInfo.toReportJson(): JSONObject =
+        JSONObject()
+            .put("manufacturer", manufacturer?.label ?: JSONObject.NULL)
+            .put("model", models.joinToString("/").ifEmpty { null } ?: JSONObject.NULL)
+            .put("firmware_version", firmwareVersion ?: JSONObject.NULL)
+            .put(
+                "configuration_files",
+                JSONArray(
+                    configurations.map {
+                        JSONObject()
+                            .put("path", it.path)
+                            .put("content", it.content?.let(::fileContent) ?: JSONObject.NULL)
+                    },
+                ),
+            )
 
     private fun SecureElementsInfo.toReportJson(): JSONObject =
         JSONObject()

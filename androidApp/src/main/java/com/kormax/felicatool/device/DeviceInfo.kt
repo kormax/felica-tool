@@ -16,9 +16,10 @@ internal data class DeviceInfo(
     val modelCode: String?,
     val nfcAdapter: NfcAdapterInfo,
     val nfcService: NfcServiceInfo,
+    val nfcController: NfcControllerInfo,
     val secureElements: SecureElementsInfo,
     val osaifuKeitai: OsaifuKeitaiInfo,
 ) {
     val isComplete: Boolean
-        get() = secureElements.isComplete
+        get() = nfcController.isComplete && secureElements.isComplete
 }
