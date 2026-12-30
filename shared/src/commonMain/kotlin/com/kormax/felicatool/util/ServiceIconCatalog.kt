@@ -17,6 +17,8 @@ object ServiceIconCatalog {
             "FELICA_NETWORKS" to "service_felica_networks",
             "FELICA_POCKET" to "service_felica_pocket",
             "FELICA_SECURE_ID" to "service_felica_secure_id",
+            "FCF" to "service_fcf",
+            "ID" to "service_id",
             "OSHIHARAI" to "service_oshiharai",
             "AIME" to "service_aime",
             "BANDAI_NAMCO_PASSPORT" to "service_bandai_namco_passport",
@@ -114,7 +116,6 @@ object ServiceIconCatalog {
             "CLAVIS" to "service_clavis",
             "HCMC" to "service_hcmc",
             "LULUCA" to "service_luluca",
-            "UNKNOWN_LOYALTY" to "service_unknown_loyalty",
         )
 
     fun iconNameFor(providerName: String): String? {

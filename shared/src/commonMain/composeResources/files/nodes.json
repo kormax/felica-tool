@@ -5867,6 +5867,27 @@
       }
     ]
   },
+  "04d1": {
+    "name": "iD",
+    "service_provider": "ID",
+    "cards": [
+      "ID"
+    ],
+    "nodes": [
+      {
+        "code": "0000feff",
+        "parent": null,
+        "name": null,
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      }
+    ]
+  },
   "0801": {
     "name": "DoCARD (old)",
     "service_provider": "DOCARD_OLD",
@@ -23452,11 +23473,12 @@
       }
     ]
   },
-  "957A": {
+  "957a": {
     "name": "FeliCa Secure ID",
     "service_provider": "FELICA_SECURE_ID",
     "cards": [
-      "FELICA_SECURE_ID"
+      "FELICA_SECURE_ID",
+      "OSHIHARAI"
     ],
     "nodes": [
       {
@@ -23471,13 +23493,16 @@
       },
       {
         "code": "0900",
-        "parent": "0000feff",
+        "parent": null,
         "name": "FeliCa Secure ID",
         "service_provider": "FELICA_SECURE_ID",
         "cards": [
-          "FELICA_SECURE_ID"
+          "FELICA_SECURE_ID",
+          "OSHIHARAI"
         ],
-        "mediums": [],
+        "mediums": [
+          "CARD"
+        ],
         "extra_blocks": {
           "0000": "S_PAD00",
           "0001": "S_PAD01",
@@ -23520,13 +23545,16 @@
       },
       {
         "code": "0b00",
-        "parent": "0000feff",
+        "parent": null,
         "name": "FeliCa Secure ID",
         "service_provider": "FELICA_SECURE_ID",
         "cards": [
-          "FELICA_SECURE_ID"
+          "FELICA_SECURE_ID",
+          "OSHIHARAI"
         ],
-        "mediums": [],
+        "mediums": [
+          "CARD"
+        ],
         "extra_blocks": {
           "0000": "S_PAD00",
           "0001": "S_PAD01",
@@ -23569,7 +23597,7 @@
       }
     ]
   },
-  "966F": {
+  "966f": {
     "name": "Oshiharai",
     "service_provider": "OSHIHARAI",
     "cards": [
@@ -23584,7 +23612,9 @@
         "cards": [
           "OSHIHARAI"
         ],
-        "mediums": []
+        "mediums": [
+          "CARD"
+        ]
       }
     ]
   },
@@ -23612,6 +23642,7 @@
       "HACHICA",
       "HAYAKAKEN",
       "ICSCA",
+      "ID",
       "IGUCA",
       "IRUCA",
       "ITAPPY",
@@ -23639,6 +23670,7 @@
       "NTASU",
       "ODECA_NEW",
       "OKICA",
+      "OSHIHARAI",
       "PASMO",
       "PASMO_PASPORT",
       "RYUTO",
@@ -23682,6 +23714,7 @@
           "HACHICA",
           "HAYAKAKEN",
           "ICSCA",
+          "ID",
           "IGUCA",
           "IRUCA",
           "ITAPPY",
@@ -23708,6 +23741,7 @@
           "NTASU",
           "ODECA_NEW",
           "OKICA",
+          "OSHIHARAI",
           "PASMO",
           "PASMO_PASPORT",
           "RYUTO",
@@ -23757,7 +23791,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -23792,7 +23827,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -23827,7 +23863,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -23862,7 +23899,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -23897,7 +23935,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -23932,7 +23971,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -23967,7 +24007,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -24002,7 +24043,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -24037,7 +24079,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -24072,7 +24115,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -24107,7 +24151,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -24142,7 +24187,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -24177,7 +24223,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -24212,7 +24259,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -24247,7 +24295,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -24282,7 +24331,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -24317,7 +24367,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -24352,7 +24403,8 @@
           "EDY_KARUWAZA_CLUB",
           "EDY_POKEPARK",
           "EDY_RAKUTEN",
-          "EDY_SAN_IN_SHINPAN"
+          "EDY_SAN_IN_SHINPAN",
+          "OSHIHARAI"
         ],
         "mediums": [
           "CARD",
@@ -24572,8 +24624,8 @@
       {
         "code": "801aff1a",
         "parent": "0000feff",
-        "name": "Unknown Kumamoto Loyalty",
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Basic ID Information A",
+        "service_provider": "FCF",
         "cards": [
           "KUMAMON",
           "NIMOCA_COMMEMORATIVE"
@@ -24585,8 +24637,8 @@
       {
         "code": "811aff1a",
         "parent": "801aff1a",
-        "name": "Unknown Kumamoto Loyalty",
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Basic ID Information A",
+        "service_provider": "FCF",
         "cards": [
           "KUMAMON",
           "NIMOCA_COMMEMORATIVE"
@@ -24598,8 +24650,8 @@
       {
         "code": "881a",
         "parent": "811aff1a",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Basic ID Information A",
+        "service_provider": "FCF",
         "cards": [
           "KUMAMON",
           "NIMOCA_COMMEMORATIVE"
@@ -24611,8 +24663,8 @@
       {
         "code": "8b1a",
         "parent": "811aff1a",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Basic ID Information A",
+        "service_provider": "FCF",
         "cards": [
           "KUMAMON",
           "NIMOCA_COMMEMORATIVE"
@@ -24624,8 +24676,8 @@
       {
         "code": "001b3f1b",
         "parent": "0000feff",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service History B",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -24636,8 +24688,8 @@
       {
         "code": "011b3f1b",
         "parent": "001b3f1b",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service History B",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -24648,8 +24700,8 @@
       {
         "code": "081b",
         "parent": "011b3f1b",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service History B",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -24660,8 +24712,8 @@
       {
         "code": "0a1b",
         "parent": "011b3f1b",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service History B",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -24672,8 +24724,8 @@
       {
         "code": "401b7f1b",
         "parent": "0000feff",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C1",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -24684,8 +24736,8 @@
       {
         "code": "411b7f1b",
         "parent": "401b7f1b",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C1",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -24696,8 +24748,8 @@
       {
         "code": "481b",
         "parent": "411b7f1b",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C1",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -24708,8 +24760,8 @@
       {
         "code": "4a1b",
         "parent": "411b7f1b",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C1",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -26130,6 +26182,162 @@
         ]
       },
       {
+        "code": "8040bf41",
+        "parent": "0000feff",
+        "name": "iD",
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      },
+      {
+        "code": "8140bf41",
+        "parent": "8040bf41",
+        "name": "iD",
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      },
+      {
+        "code": "8840",
+        "parent": "8140bf41",
+        "name": null,
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      },
+      {
+        "code": "8b40",
+        "parent": "8140bf41",
+        "name": null,
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      },
+      {
+        "code": "8c40",
+        "parent": "8140bf41",
+        "name": null,
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      },
+      {
+        "code": "c840",
+        "parent": "8140bf41",
+        "name": null,
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      },
+      {
+        "code": "cb40",
+        "parent": "8140bf41",
+        "name": null,
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      },
+      {
+        "code": "0841",
+        "parent": "8140bf41",
+        "name": null,
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      },
+      {
+        "code": "0a41",
+        "parent": "8140bf41",
+        "name": null,
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      },
+      {
+        "code": "4841",
+        "parent": "8140bf41",
+        "name": null,
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      },
+      {
+        "code": "4b41",
+        "parent": "8140bf41",
+        "name": null,
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      },
+      {
+        "code": "8841",
+        "parent": "8140bf41",
+        "name": null,
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      },
+      {
+        "code": "8a41",
+        "parent": "8140bf41",
+        "name": null,
+        "service_provider": "ID",
+        "cards": [
+          "ID"
+        ],
+        "mediums": [
+          "CARD"
+        ]
+      },
+      {
         "code": "4042bf42",
         "parent": "0000feff",
         "name": null,
@@ -26184,8 +26392,8 @@
       {
         "code": "c042ff42",
         "parent": "0000feff",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C2",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -26196,8 +26404,8 @@
       {
         "code": "c142ff42",
         "parent": "c042ff42",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C2",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -26208,8 +26416,8 @@
       {
         "code": "c842",
         "parent": "c142ff42",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C2",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -26220,8 +26428,8 @@
       {
         "code": "ca42",
         "parent": "c142ff42",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C2",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -26232,8 +26440,8 @@
       {
         "code": "00433f43",
         "parent": "0000feff",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C3",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -26244,8 +26452,8 @@
       {
         "code": "01433f43",
         "parent": "00433f43",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C3",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -26256,8 +26464,8 @@
       {
         "code": "0843",
         "parent": "01433f43",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C3",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -26268,8 +26476,8 @@
       {
         "code": "0a43",
         "parent": "01433f43",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C3",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -26280,8 +26488,8 @@
       {
         "code": "40437f43",
         "parent": "0000feff",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C4",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -26292,8 +26500,8 @@
       {
         "code": "41437f43",
         "parent": "40437f43",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C4",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -26304,8 +26512,8 @@
       {
         "code": "4843",
         "parent": "41437f43",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C4",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],
@@ -26316,8 +26524,8 @@
       {
         "code": "4b43",
         "parent": "41437f43",
-        "name": null,
-        "service_provider": "UNKNOWN_LOYALTY",
+        "name": "FCF Additional Service C4",
+        "service_provider": "FCF",
         "cards": [
           "NIMOCA_COMMEMORATIVE"
         ],

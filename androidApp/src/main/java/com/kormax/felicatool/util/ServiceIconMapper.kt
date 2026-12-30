@@ -20,6 +20,8 @@ object ServiceIconMapper {
             "service_felica_networks" to R.drawable.service_felica_networks,
             "service_felica_pocket" to R.drawable.service_felica_pocket,
             "service_felica_secure_id" to R.drawable.service_felica_secure_id,
+            "service_fcf" to R.drawable.service_fcf,
+            "service_id" to R.drawable.service_id,
             "service_oshiharai" to R.drawable.service_oshiharai,
             "service_aime" to R.drawable.service_aime,
             "service_bandai_namco_passport" to R.drawable.service_bandai_namco_passport,
@@ -116,7 +118,6 @@ object ServiceIconMapper {
             "service_clavis" to R.drawable.service_clavis,
             "service_hcmc" to R.drawable.service_hcmc,
             "service_luluca" to R.drawable.service_luluca,
-            "service_unknown_loyalty" to R.drawable.service_unknown_loyalty,
         )
 
     @DrawableRes
