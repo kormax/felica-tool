@@ -75,10 +75,10 @@ internal fun AboutScreen(onBackPressed: () -> Unit) {
                                     Icon(Icons.Filled.Info, contentDescription = null)
                                 },
                                 shape = MenuDefaults.standaloneItemShape,
-                                enabled = current != null && profile != null,
+                                enabled = current?.isComplete == true && profile != null,
                                 onClick = {
                                     dismiss()
-                                    if (current != null && profile != null)
+                                    if (current?.isComplete == true && profile != null)
                                         ExportUtils.shareDeviceInfo(
                                             context,
                                             info.app,
@@ -118,6 +118,7 @@ internal fun AboutScreen(onBackPressed: () -> Unit) {
                 )
             }
             item { NfcServiceCard(device?.nfcService) }
+            item { SecureElementCard(device?.secureElements) }
             item { OsaifuKeitaiCard(device) }
             when (val result = state) {
                 is MeasurementState.Measuring ->
@@ -309,6 +310,105 @@ private fun NfcServiceDetails(servicePackage: NfcServicePackage) {
 }
 
 @Composable
+private fun SecureElementCard(info: SecureElementsInfo?) {
+    val loading = info?.isComplete != true
+    val elements =
+        info?.instances.orEmpty().sortedBy {
+            it.name.removePrefix("eSE").toIntOrNull() ?: Int.MAX_VALUE
+        }
+    val first = elements.firstOrNull { it.readerPresent == true }
+    val integrated = info?.integratedHardware
+    val hardware =
+        listOfNotNull(
+            (first?.hardwareVendor ?: integrated?.vendor)?.label,
+            (first?.models ?: integrated?.models)?.joinToString("/")?.ifEmpty { null },
+        )
+    val software =
+        listOfNotNull(
+            first?.softwareVendor?.label,
+            first?.softwareVersion ?: info?.reportedSoftwareVersion?.takeIf { first == null },
+        )
+    val additional = buildList {
+        integrated?.let { add("Integrated in" to hardware.joinToString(", ")) }
+        info?.reportedSoftwareVersion?.let { add("Reported SE software" to it) }
+    }
+    DetailsCard(
+        "Secure Element",
+        when {
+            loading -> "Checking"
+            info?.present == null && info?.declarationFailed == true -> "Unknown"
+            info?.present != true -> "Not detected"
+            hardware.isEmpty() -> "Present"
+            else -> hardware.joinToString(", ")
+        },
+        R.drawable.ic_lock,
+        detail =
+            when {
+                loading -> ""
+                software.isEmpty() -> null
+                else -> software.joinToString(", ")
+            },
+        loading = loading,
+        details =
+            if (loading || (elements.isEmpty() && additional.isEmpty())) null
+            else {
+                {
+                    if (additional.isNotEmpty()) {
+                        DetailList(additional)
+                        if (elements.isNotEmpty()) HorizontalDivider()
+                    }
+                    elements.forEachIndexed { index, element ->
+                        if (index > 0) HorizontalDivider()
+                        SecureElementDetails(element)
+                    }
+                }
+            },
+    )
+}
+
+@Composable
+private fun SecureElementDetails(element: SecureElementInfo) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            element.name,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        DetailList(
+            buildList {
+                add(
+                    "OMAPI reader" to
+                        when (element.readerPresent) {
+                            true -> "Detected"
+                            false -> "Not detected"
+                            null -> "Unknown"
+                        },
+                )
+                add("Hardware vendor" to (element.hardwareVendor?.label ?: "Unknown"))
+                add("Model" to element.models.joinToString("/").ifEmpty { "Unknown" })
+                add("Software vendor" to (element.softwareVendor?.label ?: "Unknown"))
+                add("Software version" to (element.softwareVersion ?: "Unknown"))
+                element.deviceNode?.let { add("Device node" to it) }
+                if (element.atr == null) add("ATR" to "Unavailable")
+            },
+        )
+        element.atr?.let { atr ->
+            Text("ATR", style = MaterialTheme.typography.bodyMedium)
+            SelectionContainer {
+                Text(
+                    atr.toHexString().uppercase(),
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        for (configuration in element.configurations) {
+            ConfigurationFile(configuration.path, configuration.content)
+        }
+    }
+}
+
+@Composable
 private fun ConfigurationFile(path: String, content: ByteArray?, subtitle: String? = null) {
     var expanded by rememberSaveable(path) { mutableStateOf(false) }
     TextButton(onClick = { expanded = !expanded }) {
@@ -347,9 +447,12 @@ private fun OsaifuKeitaiCard(device: DeviceInfo?) {
     var showConfiguration by rememberSaveable { mutableStateOf(false) }
     val description =
         when (status) {
-            null -> "Checking FeliCa configuration"
+            null,
+            OsaifuKeitaiStatus.CHECKING -> "Checking FeliCa configuration"
             OsaifuKeitaiStatus.NO_FELICA_CONFIGURATION ->
                 "FeliCa configuration is missing from device firmware."
+            OsaifuKeitaiStatus.NO_SECURE_ELEMENT ->
+                "The Secure Element named in the FeliCa configuration was not detected."
             OsaifuKeitaiStatus.BLOCKED_MODEL_CODE ->
                 "${device.build.manufacturer} ${device.build.model} model code ${device.modelCode} " +
                     "is not allowed to use Osaifu-Keitai."
@@ -397,9 +500,11 @@ private fun OsaifuKeitaiCard(device: DeviceInfo?) {
                 val chip =
                     when (status) {
                         null,
+                        OsaifuKeitaiStatus.CHECKING,
                         OsaifuKeitaiStatus.UNKNOWN ->
                             scheme.surfaceContainerHighest to scheme.onSurfaceVariant
-                        OsaifuKeitaiStatus.NO_FELICA_CONFIGURATION ->
+                        OsaifuKeitaiStatus.NO_FELICA_CONFIGURATION,
+                        OsaifuKeitaiStatus.NO_SECURE_ELEMENT ->
                             scheme.errorContainer to scheme.onErrorContainer
                         OsaifuKeitaiStatus.BLOCKED_MODEL_CODE -> Color(0xFFE64A19) to Color.White
                         OsaifuKeitaiStatus.SUPPORTED_IN_JAPAN ->
@@ -443,6 +548,16 @@ private fun OsaifuKeitaiCard(device: DeviceInfo?) {
                             "Required configuration files present",
                             if (info.requiredConfigurationFilesPresent) Support.YES else Support.NO,
                         )
+                        if (info.requiredSecureElement != null) {
+                            CapabilityChip(
+                                "Required Secure Element present",
+                                when (info.requiredSecureElementPresent) {
+                                    true -> Support.YES
+                                    false -> Support.NO
+                                    null -> Support.INCONCLUSIVE
+                                },
+                            )
+                        }
                     }
                     for ((path, bytes) in info.configurationFiles) {
                         ConfigurationFile(path, bytes)

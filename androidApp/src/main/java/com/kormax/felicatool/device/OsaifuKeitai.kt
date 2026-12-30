@@ -1,10 +1,13 @@
 package com.kormax.felicatool.device
 
 import com.kormax.felicatool.device.android.FileSystem
+import com.kormax.felicatool.device.android.SecureElementReader
 import com.kormax.felicatool.device.android.readOrNull
 
 internal enum class OsaifuKeitaiStatus(val label: String) {
+    CHECKING("Checking"),
     NO_FELICA_CONFIGURATION("Not supported"),
+    NO_SECURE_ELEMENT("No Secure Element"),
     BLOCKED_MODEL_CODE("Blocked for this model"),
     SUPPORTED_IN_JAPAN("Supported in Japan"),
     SUPPORTED("Supported"),
@@ -17,10 +20,14 @@ internal data class OsaifuKeitaiInfo(
     val status: OsaifuKeitaiStatus,
     /** Presence of common.cfg, regardless of readability. */
     val requiredConfigurationFilesPresent: Boolean,
+    val requiredSecureElement: String?,
+    /** Null if no eSE is required or its presence is unknown. */
+    val requiredSecureElementPresent: Boolean?,
 )
 
 internal object OsaifuKeitai {
     private val keyPattern = Regex("[0-9A-Fa-f]{8}")
+    private const val SECURE_ELEMENT_KEY = "00000011"
     private val directories =
         listOf("/product/etc", "/vendor/etc", "/system/etc", "/odm/etc", "/system_ext/etc", "/etc")
             .let { roots ->
@@ -62,17 +69,40 @@ internal object OsaifuKeitai {
     fun detect(
         files: Map<String, ByteArray?>,
         configuration: Map<String, String>?,
+        secureElements: SecureElementsInfo,
     ): OsaifuKeitaiInfo {
+        val reader =
+            configuration?.get(SECURE_ELEMENT_KEY)?.takeIf {
+                it.startsWith(SecureElementReader.EMBEDDED_PREFIX)
+            }
+        val observed = secureElements.instances.filter { it.readerPresent == true }
+        val present =
+            when {
+                reader == null -> null
+                secureElements.present != true ->
+                    if (secureElements.declarationFailed) null else false
+                observed.isEmpty() -> null
+                else ->
+                    reader == SecureElementReader.EMBEDDED_PREFIX ||
+                        observed.any { it.name == reader }
+            }
         val status =
             when {
                 configuration == null -> OsaifuKeitaiStatus.NO_FELICA_CONFIGURATION
                 configuration.isEmpty() -> OsaifuKeitaiStatus.UNKNOWN
+                // Configurations for dedicated FeliCa chips may omit the eSE entry.
+                reader == null -> OsaifuKeitaiStatus.SUPPORTED
+                present == false -> OsaifuKeitaiStatus.NO_SECURE_ELEMENT
+                !secureElements.isComplete -> OsaifuKeitaiStatus.CHECKING
+                present == null -> OsaifuKeitaiStatus.UNKNOWN
                 else -> OsaifuKeitaiStatus.SUPPORTED
             }
         return OsaifuKeitaiInfo(
             configurationFiles = files,
             status = status,
             requiredConfigurationFilesPresent = files.keys.any { it.endsWith("/common.cfg") },
+            requiredSecureElement = reader,
+            requiredSecureElementPresent = present,
         )
     }
 }

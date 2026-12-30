@@ -16,6 +16,8 @@ import com.kormax.felicatool.device.ImportMeasurement
 import com.kormax.felicatool.device.KeystoreBackend
 import com.kormax.felicatool.device.KeystoreProfile
 import com.kormax.felicatool.device.NfcServicePackage
+import com.kormax.felicatool.device.SecureElementInfo
+import com.kormax.felicatool.device.SecureElementsInfo
 import com.kormax.felicatool.device.Support
 import com.kormax.felicatool.device.android.AppInfo
 import com.kormax.felicatool.device.android.BuildInfo
@@ -273,6 +275,7 @@ object ExportUtils {
                             JSONArray(device.nfcService.packages.map { it.toReportJson() }),
                         ),
                 )
+                .put("secure_element", device.secureElements.toReportJson())
                 .put(
                     "osaifu_keitai",
                     JSONObject()
@@ -280,6 +283,14 @@ object ExportUtils {
                         .put(
                             "required_configuration_files_present",
                             device.osaifuKeitai.requiredConfigurationFilesPresent,
+                        )
+                        .put(
+                            "required_secure_element",
+                            device.osaifuKeitai.requiredSecureElement ?: JSONObject.NULL,
+                        )
+                        .put(
+                            "required_secure_element_present",
+                            device.osaifuKeitai.requiredSecureElementPresent ?: JSONObject.NULL,
                         )
                         .put(
                             "configuration_files",
@@ -341,6 +352,40 @@ object ExportUtils {
             .put("power_saving_mode", powerSavingMode ?: JSONObject.NULL)
             .put("exit_frames", exitFrames ?: JSONObject.NULL)
             .put("reader_mode_annotation", readerModeAnnotation ?: JSONObject.NULL)
+
+    private fun SecureElementsInfo.toReportJson(): JSONObject =
+        JSONObject()
+            .put("present", present ?: JSONObject.NULL)
+            .put("readers_available", readersAvailable)
+            .put("reported_software_version", reportedSoftwareVersion ?: JSONObject.NULL)
+            .put(
+                "integrated_hardware",
+                integratedHardware?.let {
+                    JSONObject()
+                        .put("vendor", it.vendor.label)
+                        .put("model", it.models.joinToString("/"))
+                } ?: JSONObject.NULL,
+            )
+            .put("instances", JSONArray(instances.map { it.toReportJson() }))
+
+    private fun SecureElementInfo.toReportJson(): JSONObject =
+        JSONObject()
+            .put("name", name)
+            .put("reader_present", readerPresent ?: JSONObject.NULL)
+            .put(
+                "configuration_files",
+                JSONArray(
+                    configurations.map {
+                        JSONObject().put("path", it.path).put("content", fileContent(it.content))
+                    },
+                ),
+            )
+            .put("device_node", deviceNode ?: JSONObject.NULL)
+            .put("atr", atr?.toHexString() ?: JSONObject.NULL)
+            .put("hardware_vendor", hardwareVendor?.label ?: JSONObject.NULL)
+            .put("model", models.joinToString("/").ifEmpty { null } ?: JSONObject.NULL)
+            .put("software_vendor", softwareVendor?.label ?: JSONObject.NULL)
+            .put("software_version", softwareVersion ?: JSONObject.NULL)
 
     private val Support.jsonValue: Any
         get() =

@@ -6,6 +6,10 @@ import com.kormax.felicatool.device.android.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.runBlocking
+
+internal const val SAMSUNG_SECURE_ELEMENT = "nfc.product.support.ese"
 
 internal fun buildInfo(manufacturer: String = "Sony", model: String = "", sku: String = "") =
     BuildInfo(
@@ -25,6 +29,25 @@ internal fun buildInfo(manufacturer: String = "Sony", model: String = "", sku: S
         apiLevelMinor = 0,
         securityPatch = "",
     )
+
+internal fun deviceInfo(
+    manufacturer: String = "Sony",
+    properties: Map<String, String> = emptyMap(),
+    secureElementAccessible: Boolean = true,
+    atr: String? = null,
+    felicaConfiguration: String? = null,
+): DeviceInfo {
+    val reader = SecureElementReader("eSE1", atr?.hexToByteArray())
+    val android =
+        fakeAndroid(
+            buildInfo(manufacturer),
+            properties,
+            secureElementAccessible,
+            felicaConfiguration,
+            flowOf(OmapiInfo.Available(listOf(reader))),
+        )
+    return runBlocking { android.detectDevice().last() }
+}
 
 internal fun fakeAndroid(
     build: BuildInfo = buildInfo(),

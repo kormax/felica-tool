@@ -2,6 +2,7 @@ package com.kormax.felicatool.device.manufacturer
 
 import com.kormax.felicatool.device.OsaifuKeitaiInfo
 import com.kormax.felicatool.device.OsaifuKeitaiStatus
+import com.kormax.felicatool.device.SecureElementsInfo
 import com.kormax.felicatool.device.android.BuildInfo
 import java.util.Locale
 
@@ -17,11 +18,14 @@ internal data object Google : DeviceManufacturer() {
         build: BuildInfo,
         files: Map<String, ByteArray?>,
         configuration: Map<String, String>?,
+        secureElements: SecureElementsInfo,
     ): OsaifuKeitaiInfo {
-        val base = super.detectOsaifuKeitai(build, files, configuration)
+        val base = super.detectOsaifuKeitai(build, files, configuration, secureElements)
         val status = base.status
         if (
-            !build.model.startsWith("Pixel", true) || LOCATION_CHECK_KEY !in configuration.orEmpty()
+            status == OsaifuKeitaiStatus.NO_SECURE_ELEMENT ||
+                !build.model.startsWith("Pixel", true) ||
+                LOCATION_CHECK_KEY !in configuration.orEmpty()
         )
             return base
 

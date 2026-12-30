@@ -16,6 +16,7 @@ class DeviceManufacturerTest {
     @Test
     fun caseInsensitiveManufacturerLookup() {
         assertEquals(Google, DeviceManufacturer.of("Google"))
+        assertEquals(Samsung, DeviceManufacturer.of("samsung"))
         assertEquals(DeviceManufacturer.Other, DeviceManufacturer.of("Sony"))
     }
 
