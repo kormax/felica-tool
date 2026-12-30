@@ -42,6 +42,8 @@ class CardScanService(
         scanContext = CardScanContext()
         var workingSteps = CardScanStep.createInitialSteps(scanSettings)
         var terminalErrorMessage: String? = null
+        var interruptedStep: CardScanStep? = null
+        var scanDuration = Duration.ZERO
         val scanStartTime = TimeSource.Monotonic.markNow()
 
         onStepsChanged(workingSteps)
@@ -56,8 +58,9 @@ class CardScanService(
 
         try {
             for (index in workingSteps.indices) {
-                currentCoroutineContext().ensureActive()
                 val currentStep = workingSteps[index]
+                interruptedStep = currentStep
+                currentCoroutineContext().ensureActive()
 
                 fun withCurrentStep(step: CardScanStep) =
                     workingSteps.toMutableList().apply { set(index, step) }
@@ -69,26 +72,28 @@ class CardScanService(
                 onStepsChanged(workingSteps)
 
                 if (
-                    updatedStep.status == StepStatus.ERROR &&
+                    session.context.interruptedStep != null ||
                         updatedStep.errorMessage == CARD_LOST_MESSAGE
                 ) {
                     terminalErrorMessage = updatedStep.errorMessage
-                    scanContext = session.contextSnapshot()
                     break
                 }
-                scanContext = session.contextSnapshot()
+                interruptedStep = null
             }
         } finally {
             try {
                 session.releaseAuthenticatedScope()
             } finally {
+                scanDuration = scanStartTime.elapsedNow()
+                session.context =
+                    session.context.copy(
+                        scanDurationMillis = scanDuration.inWholeMilliseconds,
+                        interruptedStep = interruptedStep,
+                    )
+                scanContext = session.contextSnapshot().withoutUnconfirmedNodes()
                 session.closeAuthenticationProviderSessions()
             }
         }
-        val scanDuration = scanStartTime.elapsedNow()
-        session.context =
-            session.context.copy(scanDurationMillis = scanDuration.inWholeMilliseconds)
-        scanContext = session.contextSnapshot().withoutUnconfirmedNodes()
 
         return CardScanResult(
             steps = workingSteps,
@@ -153,6 +158,7 @@ class CardScanService(
             throw e
         } catch (e: StepBehaviorUnexpected) {
             ScanLog.w("CardScanService", "Probe fallback used for step ${step.id}: ${e.message}")
+            session.recordFailure(scanStep, step)
 
             return step.copy(
                 status = StepStatus.ERROR,
@@ -184,6 +190,7 @@ class CardScanService(
 
             session.context =
                 scanStep.withCommandSupport(session.context, CommandSupport.UNSUPPORTED)
+            session.recordFailure(scanStep, step)
 
             return step.copy(
                 status = StepStatus.ERROR,
@@ -194,11 +201,18 @@ class CardScanService(
 
             session.context =
                 scanStep.withCommandSupport(session.context, CommandSupport.UNSUPPORTED)
+            session.recordFailure(scanStep, step)
 
             return step.copy(
                 status = StepStatus.ERROR,
                 errorMessage = e.message ?: "Unknown error",
             )
+        }
+    }
+
+    private fun ScanSession.recordFailure(scanStep: ScanStep, step: CardScanStep) {
+        if (scanStep.collectsCardData) {
+            context = context.copy(interruptedStep = step)
         }
     }
 

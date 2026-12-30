@@ -11,6 +11,8 @@ internal object ReadBlocksWithoutEncryptionStep :
         description = "Reading block data from services that don't require authentication",
         icon = ScanStepIcon.SEARCH,
     ) {
+    override val collectsCardData = true
+
     override suspend fun ScanSession.perform(): StepOutput {
         val allServices =
             scanContext.systemScanContexts.flatMap { it.nodes }.filterIsInstance<Service>()

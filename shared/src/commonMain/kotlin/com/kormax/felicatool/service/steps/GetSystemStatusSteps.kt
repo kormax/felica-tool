@@ -80,6 +80,8 @@ internal object GetSystemStatusesStep :
         description = "Get system statuses for discovered systems",
         icon = ScanStepIcon.INFO,
     ) {
+    override val collectsCardData = true
+
     override fun commandSupport(context: CardScanContext): CommandSupport =
         context.commands.getSystemStatus.supported
 

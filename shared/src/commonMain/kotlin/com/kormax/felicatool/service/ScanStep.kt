@@ -28,6 +28,8 @@ internal abstract class ScanStep(
             icon = icon,
         )
 
+    open val collectsCardData: Boolean = false
+
     open fun isEnabled(settings: ScanSettings): Boolean = true
 
     open fun commandSupport(context: CardScanContext): CommandSupport = CommandSupport.UNKNOWN

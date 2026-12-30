@@ -14,6 +14,8 @@ internal object ForceDiscoverNodesStep :
     ) {
     override fun isEnabled(settings: ScanSettings): Boolean = settings.forceDiscoverAllNodes
 
+    override val collectsCardData = true
+
     override suspend fun ScanSession.perform(): StepOutput {
         // Check if RequestService commands are supported
         val requestServiceV2Supported =

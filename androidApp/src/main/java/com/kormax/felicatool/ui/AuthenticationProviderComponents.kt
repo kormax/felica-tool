@@ -145,8 +145,8 @@ internal fun BusyDialog(label: String) {
 internal fun NoticeBlock(
     title: String,
     text: String? = null,
-    action: String,
-    onAction: () -> Unit,
+    action: String? = null,
+    onAction: () -> Unit = {},
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -155,7 +155,13 @@ internal fun NoticeBlock(
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            modifier =
+                Modifier.padding(
+                    start = 16.dp,
+                    end = if (action == null) 16.dp else 8.dp,
+                    top = 12.dp,
+                    bottom = 12.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -163,7 +169,7 @@ internal fun NoticeBlock(
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 text?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
-            TextButton(onClick = onAction) { Text(action) }
+            action?.let { TextButton(onClick = onAction) { Text(it) } }
         }
     }
 }

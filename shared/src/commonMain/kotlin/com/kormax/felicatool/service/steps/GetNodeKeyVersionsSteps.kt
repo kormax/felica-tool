@@ -11,6 +11,8 @@ internal object GetNodeKeyVersionsStep :
         description = "Get key versions for discovered nodes using the best supported command",
         icon = ScanStepIcon.CHECK,
     ) {
+    override val collectsCardData = true
+
     override suspend fun ScanSession.perform(): StepOutput {
         val output =
             when {

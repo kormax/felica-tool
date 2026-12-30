@@ -37,6 +37,8 @@ internal object ReadBlocksWithEncryptionDesStep :
         icon = ScanStepIcon.LOCK,
     ) {
 
+    override val collectsCardData = true
+
     override fun commandSupport(context: CardScanContext): CommandSupport =
         if (
             context.commands.authentication1Des.supported == CommandSupport.SUPPORTED &&

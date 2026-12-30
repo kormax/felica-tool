@@ -59,6 +59,14 @@ import java.util.Calendar
 import java.util.TimeZone
 import kotlinx.datetime.LocalDate
 
+@Composable
+private fun PartialScanNotice(interruptedStep: CardScanStep) {
+    NoticeBlock(
+        title = "Partial scan",
+        text = "Scan was interrupted at ${interruptedStep.title}.\nResults may be inconclusive.",
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScanResultsOverview(
@@ -175,6 +183,8 @@ fun ScanResultsOverview(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            scanContext.interruptedStep?.let { item { PartialScanNotice(it) } }
+
             // Card Information Section
             item { CardInformationSection(context = scanContext, privacyMode = privacyMode) }
 

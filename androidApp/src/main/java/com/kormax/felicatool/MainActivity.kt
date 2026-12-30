@@ -149,6 +149,7 @@ class MainActivity : ComponentActivity() {
     private var isNfcReady by mutableStateOf(false)
     private var statusMessage by mutableStateOf("Ready")
     private var scanDuration by mutableStateOf<Duration?>(null)
+    private var hasScanResults by mutableStateOf(false)
     private var readerIssueMessage by mutableStateOf<String?>(null)
     private var manualReaderSessionSecondsRemaining by mutableStateOf<Int?>(null)
     private var automaticReaderRestartSecondsRemaining by mutableStateOf<Int?>(null)
@@ -167,10 +168,16 @@ class MainActivity : ComponentActivity() {
 
     private fun toggleStepCollapse(stepId: String) {
         if (stepId == "scan_overview") {
+            val status =
+                if (cardScanService.getScanContext().interruptedStep == null) {
+                    "Card scanning completed!"
+                } else {
+                    "Card scan ended early"
+                }
             showComprehensiveData = true
-            statusMessage = "Card scanning completed!"
+            statusMessage = status
             if (isBackgroundReadingEnabled) {
-                stopReaderSession(status = "Card scanning completed!")
+                stopReaderSession(status = status)
             }
             return
         }
@@ -235,6 +242,7 @@ class MainActivity : ComponentActivity() {
                         isCardPresent = isCardPresent,
                         statusMessage = statusMessage,
                         scanDuration = scanDuration,
+                        hasScanResults = hasScanResults,
                         onToggleCollapse = ::toggleStepCollapse,
                         readerControlState =
                             ReaderControlState(
@@ -439,6 +447,7 @@ class MainActivity : ComponentActivity() {
         }
 
         steps = emptyList()
+        hasScanResults = false
         scanDuration = null
         isCardPresent = false
 
@@ -730,17 +739,22 @@ class MainActivity : ComponentActivity() {
         val currentScanSettings = scanSettings
         statusMessage = "FeliCa card detected. Processing steps..."
         scanDuration = null
+        hasScanResults = false
         isCardPresent = true
 
         val result =
-            withContext(Dispatchers.IO) {
-                cardScanService.scan(
-                    target = target,
-                    scanSettings = currentScanSettings,
-                    onStepsChanged = { updatedSteps ->
-                        lifecycleScope.launch(Dispatchers.Main) { steps = updatedSteps }
-                    },
-                )
+            try {
+                withContext(Dispatchers.IO) {
+                    cardScanService.scan(
+                        target = target,
+                        scanSettings = currentScanSettings,
+                        onStepsChanged = { updatedSteps ->
+                            lifecycleScope.launch(Dispatchers.Main) { steps = updatedSteps }
+                        },
+                    )
+                }
+            } finally {
+                hasScanResults = cardScanService.getScanContext().primaryIdm != null
             }
 
         withContext(Dispatchers.Main) {
@@ -861,6 +875,7 @@ private fun MainScreen(
     isCardPresent: Boolean,
     statusMessage: String,
     scanDuration: Duration? = null,
+    hasScanResults: Boolean = false,
     onToggleCollapse: (String) -> Unit = {},
     readerControlState: ReaderControlState = ReaderControlState(),
     isBackgroundReadingEnabled: Boolean = false,
@@ -1037,6 +1052,7 @@ private fun MainScreen(
             isCardPresent = isCardPresent,
             statusMessage = statusMessage,
             scanDuration = scanDuration,
+            hasScanResults = hasScanResults,
             onToggleCollapse = onToggleCollapse,
             readerControlState = readerControlState,
             onStartScan = onStartScan,
@@ -1053,6 +1069,7 @@ private fun FeliCaReaderScreen(
     isCardPresent: Boolean,
     statusMessage: String,
     scanDuration: Duration? = null,
+    hasScanResults: Boolean = false,
     onToggleCollapse: (String) -> Unit = {},
     readerControlState: ReaderControlState = ReaderControlState(),
     onStartScan: () -> Unit = {},
@@ -1061,11 +1078,13 @@ private fun FeliCaReaderScreen(
     modifier: Modifier = Modifier,
 ) {
     // Check if scan is completed by looking for the scan_overview step
-    val isScanCompleted = steps.any { step ->
-        step.id == "scan_overview" && step.status == StepStatus.COMPLETED
-    }
+    val isScanCompleted =
+        hasScanResults &&
+            steps.any { step ->
+                step.id == "scan_overview" && step.status == StepStatus.COMPLETED
+            }
     val isStepScanActive =
-        !isScanCompleted &&
+        !hasScanResults &&
             steps.isNotEmpty() &&
             (readerControlState.isReaderActive ||
                 steps.any { step -> step.status == StepStatus.IN_PROGRESS })
@@ -1086,7 +1105,7 @@ private fun FeliCaReaderScreen(
                                 top = 16.dp,
                                 end = 16.dp,
                                 bottom =
-                                    if (isScanCompleted) {
+                                    if (hasScanResults) {
                                         ScanOverviewButtonReservedPadding
                                     } else {
                                         16.dp
@@ -1095,7 +1114,7 @@ private fun FeliCaReaderScreen(
                     )
                 }
 
-                if (isScanCompleted) {
+                if (hasScanResults) {
                     Button(
                         onClick = { onToggleCollapse("scan_overview") },
                         shapes = ButtonDefaults.shapes(),
@@ -1121,7 +1140,11 @@ private fun FeliCaReaderScreen(
                             contentDescription = null,
                             modifier = Modifier.padding(end = 8.dp),
                         )
-                        Text(text = "Scan Overview", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text =
+                                if (isScanCompleted) "Scan Overview" else "Partial Scan Overview",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
                 }
             }

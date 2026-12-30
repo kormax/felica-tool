@@ -568,6 +568,7 @@ object ExportUtils {
             metadataJson.put("device_model", Build.MODEL)
         }
         scanContext.scanDurationMillis?.let { metadataJson.put("scan_duration_ms", it) }
+        scanContext.interruptedStep?.let { metadataJson.put("interrupted_step", it.id) }
         json.put("metadata", metadataJson)
 
         // Primary attributes from CardScanContext

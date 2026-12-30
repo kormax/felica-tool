@@ -25,6 +25,8 @@ internal object GetNodeBlockInformationStep :
         description = "Request block counts for discovered nodes",
         icon = ScanStepIcon.INFO,
     ) {
+    override val collectsCardData = true
+
     override fun commandSupport(context: CardScanContext): CommandSupport =
         when {
             context.commands.requestBlockInformationEx.supported == CommandSupport.SUPPORTED ||

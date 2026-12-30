@@ -154,6 +154,8 @@ internal object GetNodePropertyStep :
         description = "Get supported node properties for discovered nodes",
         icon = ScanStepIcon.INFO,
     ) {
+    override val collectsCardData = true
+
     override fun commandSupport(context: CardScanContext): CommandSupport =
         context.commands.getNodeProperty.supported
 

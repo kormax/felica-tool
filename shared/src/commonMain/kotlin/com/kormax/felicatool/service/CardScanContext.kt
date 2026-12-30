@@ -16,6 +16,7 @@ import com.kormax.felicatool.felica.System
 import com.kormax.felicatool.felica.SystemStatus
 import com.kormax.felicatool.felica.ValueLimitedPurseServiceProperty
 import com.kormax.felicatool.service.logging.CommunicationLogEntry
+import com.kormax.felicatool.ui.CardScanStep
 
 /** Context class to store discovered card data across multiple scan steps. */
 data class CardScanContext(
@@ -33,6 +34,8 @@ data class CardScanContext(
     val containerIdm: ByteArray? = null,
     val containerPropertyValues: Map<GetContainerPropertyCommand.Property, ByteArray> = emptyMap(),
     val communicationLog: List<CommunicationLogEntry> = emptyList(),
+    /** Step during which the scan was stopped, or null if all steps ran. */
+    val interruptedStep: CardScanStep? = null,
 ) {
     inline fun withCommands(
         transform: CommandCapabilities.() -> CommandCapabilities,

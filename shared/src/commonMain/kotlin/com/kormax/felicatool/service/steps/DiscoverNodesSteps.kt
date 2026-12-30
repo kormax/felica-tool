@@ -88,6 +88,8 @@ internal object DiscoverNodesStep :
             "Discover all available nodes using the best supported node discovery command",
         icon = ScanStepIcon.SEARCH,
     ) {
+    override val collectsCardData = true
+
     override suspend fun ScanSession.perform(): StepOutput {
         val requestCodeListSupported =
             scanContext.commands.requestCodeList.supported == CommandSupport.SUPPORTED

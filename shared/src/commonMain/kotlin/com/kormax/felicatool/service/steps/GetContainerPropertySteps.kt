@@ -96,6 +96,8 @@ internal object GetContainerPropertiesStep :
         description = "Get known container property values",
         icon = ScanStepIcon.INFO,
     ) {
+    override val collectsCardData = true
+
     override fun commandSupport(context: CardScanContext): CommandSupport =
         context.commands.getContainerProperty.supported
 
